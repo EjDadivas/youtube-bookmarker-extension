@@ -1,0 +1,585 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>YouTube Bookmarker</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;700;800&family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div id="popup-container">
+      <div id="header">
+        <span class="header-title">YouTube Bookmarker</span>
+        <div class="header-actions">
+          <button class="header-icon-btn" id="search-btn" title="Search">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="m21 21-4.35-4.35"></path>
+            </svg>
+          </button>
+          <button class="header-icon-btn" id="settings-btn" title="Settings">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path
+                d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"
+              ></path>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- History View - shown when NOT on YouTube video page -->
+      <div id="history-view" style="display: none">
+        <div id="history-section">
+          <div class="section-header">
+            <h2>My Library</h2>
+            <span class="collection-count" id="collection-count"></span>
+          </div>
+          <!-- Tag Filter Bar -->
+          <div class="tag-filter-bar">
+            <button class="tag-filter-btn" id="tag-filter-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                <line x1="7" y1="7" x2="7.01" y2="7"></line>
+              </svg>
+              <span id="tag-filter-label">All Videos</span>
+              <svg class="tag-filter-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m6 9 6 6 6-6"/>
+              </svg>
+            </button>
+          </div>
+          <div id="history-list">
+            <!-- Video history will be dynamically loaded here -->
+          </div>
+          <div id="no-history" class="empty-state">
+            No bookmarked videos found. Visit a YouTube video to create your
+            first bookmark!
+          </div>
+        </div>
+      </div>
+
+      <!-- YouTube Video View - shown when ON YouTube video page -->
+      <div id="video-player-view" style="display: none">
+        <!-- Video Header Section -->
+        <section id="video-header-section">
+          <div class="video-header-content">
+            <div class="video-header-thumbnail">
+              <img id="video-thumbnail" src="" alt="" />
+            </div>
+            <div class="video-header-info">
+              <h1 id="video-title">Loading video info...</h1>
+              <div id="video-header-tags" class="video-header-tags">
+                <!-- Tags will be dynamically loaded here -->
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="create-bookmark-btn"
+            class="btn-create-bookmark"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+              <path
+                d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm5 11h-4v4h-2v-4H7v-2h4V7h2v4h4v2z"
+              />
+            </svg>
+            CREATE BOOKMARK
+          </button>
+        </section>
+
+        <!-- Bookmarks Section Header -->
+        <div id="bookmarks-section-header">
+          <span class="bookmarks-count-label">
+            <span id="video-bookmarks-label">Bookmarks</span> •
+            <span id="bookmarks-count">0</span> Markers
+          </span>
+          <div class="bookmarks-header-actions">
+            <button
+              class="btn-edit-video-tags"
+              id="edit-video-tags-btn"
+              title="Edit Tags"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+                <line x1="7" y1="7" x2="7.01" y2="7"></line>
+              </svg>
+            </button>
+            <button class="btn-watch-video" title="Watch Video">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <path d="M9.5 7.5 L9.5 16.5 L17 12 Z" stroke-linejoin="round" />
+              </svg>
+            </button>
+            <button
+              class="btn-delete-current-video"
+              id="delete-current-video-btn"
+              title="Delete video and all bookmarks"
+            >
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path
+                  d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                ></path>
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- Scrollable Bookmarks List -->
+        <section id="bookmarks-list-section">
+          <div id="bookmarks-list">
+            <!-- Bookmarks will be dynamically loaded here -->
+          </div>
+          <div id="no-bookmarks" class="empty-state">
+            No bookmarks found for this video
+          </div>
+        </section>
+        <footer class="settings-footer">
+          <button type="button" id="view-library-btn" class="btn-back">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            Back
+          </button>
+        </footer>
+      </div>
+
+      <!-- Create Bookmark Form View -->
+      <div id="bookmark-form-section" style="display: none">
+        <!-- Form Header -->
+        <section class="form-header-section">
+          <span class="form-label-tag">New Entry</span>
+          <h1 class="form-title">Capture Moment</h1>
+          <p class="form-description">
+            Annotate the current video sequence with precise timestamps and
+            notes.
+          </p>
+        </section>
+
+        <!-- Form Content -->
+        <div class="form-content">
+          <form id="bookmark-form">
+            <!-- Timestamp Grid -->
+            <div class="timestamp-grid">
+              <div class="timestamp-field">
+                <label for="start-time">Start Time</label>
+                <div class="time-input-wrapper">
+                  <input
+                    type="text"
+                    id="start-time"
+                    placeholder="00:00"
+                    required
+                  />
+                  <button
+                    type="button"
+                    id="get-current-time"
+                    class="time-icon-btn"
+                    title="Get current time"
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path
+                        d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zM12 20c-4.42 0-8-3.58-8-8s3.58-8 8-8 8 3.58 8 8-3.58 8-8 8zm.5-13H11v6l5.25 3.15.75-1.23-4.5-2.67z"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+              <div class="timestamp-field">
+                <label for="end-time">End Time (Optional)</label>
+                <div class="time-input-wrapper">
+                  <input type="text" id="end-time" placeholder="--:--" />
+                  <button
+                    type="button"
+                    id="get-end-time"
+                    class="time-icon-btn time-icon-btn-secondary"
+                    title="Get current time"
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="currentColor"
+                    >
+                      <path d="M10 8v6l4.7 2.9.8-1.2-4-2.4V8z" />
+                      <path
+                        d="M17.92 12c.05.33.08.66.08 1 0 3.9-3.1 7-7 7s-7-3.1-7-7 3.1-7 7-7c.7 0 1.37.1 2 .29V4.23c-.64-.15-1.31-.23-2-.23-5 0-9 4-9 9s4 9 9 9 9-4 9-9c0-.34-.02-.67-.06-1h-2.02z"
+                      />
+                      <path d="M20 5V2h-2v3h-3v2h3v3h2V7h3V5z" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Notes Section -->
+            <div class="notes-field">
+              <label for="notes">Notes</label>
+              <textarea
+                id="notes"
+                placeholder="What makes this segment important? Reflect on the creator's argument or technical detail..."
+                rows="4"
+              ></textarea>
+            </div>
+
+            <!-- Context Hint Card -->
+            <div class="context-hint-card">
+              <div class="context-thumbnail">
+                <img id="context-video-thumbnail" src="" alt="" />
+              </div>
+              <div class="context-info">
+                <span class="context-label">Currently Watching</span>
+                <p id="context-video-title" class="context-title">
+                  Video title here
+                </p>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Footer Actions -->
+        <footer class="form-footer">
+          <button type="button" id="cancel-bookmark" class="btn-cancel">
+            Cancel
+          </button>
+          <button
+            type="submit"
+            id="save-bookmark"
+            form="bookmark-form"
+            class="btn-save"
+          >
+            Save Bookmark
+          </button>
+        </footer>
+      </div>
+
+      <!-- Settings View -->
+      <div id="settings-view" style="display: none">
+        <div class="settings-content">
+          <!-- Appearance Section -->
+          <section class="settings-section">
+            <h2 class="settings-section-title">Appearance</h2>
+            <div
+              class="setting-item"
+              style="flex-direction: column; gap: 12px; align-items: start"
+            >
+              <div class="setting-info">
+                <label class="setting-label">Theme</label>
+                <p class="setting-description">
+                  Choose your preferred color scheme
+                </p>
+              </div>
+              <div class="theme-options" id="theme-options">
+                <button class="theme-option" data-theme="system" title="System">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path
+                      d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm0 18c-4.41 0-8-3.59-8-8s3.59-8 8-8 8 3.59 8 8-3.59 8-8 8zm0-14v12c3.31 0 6-2.69 6-6s-2.69-6-6-6z"
+                    />
+                  </svg>
+                  <span>System</span>
+                </button>
+                <button class="theme-option" data-theme="light" title="Light">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path
+                      d="M12 7c-2.76 0-5 2.24-5 5s2.24 5 5 5 5-2.24 5-5-2.24-5-5-5zM2 13h2c.55 0 1-.45 1-1s-.45-1-1-1H2c-.55 0-1 .45-1 1s.45 1 1 1zm18 0h2c.55 0 1-.45 1-1s-.45-1-1-1h-2c-.55 0-1 .45-1 1s.45 1 1 1zM11 2v2c0 .55.45 1 1 1s1-.45 1-1V2c0-.55-.45-1-1-1s-1 .45-1 1zm0 18v2c0 .55.45 1 1 1s1-.45 1-1v-2c0-.55-.45-1-1-1s-1 .45-1 1zM5.99 4.58c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0s.39-1.03 0-1.41L5.99 4.58zm12.37 12.37c-.39-.39-1.03-.39-1.41 0-.39.39-.39 1.03 0 1.41l1.06 1.06c.39.39 1.03.39 1.41 0 .39-.39.39-1.03 0-1.41l-1.06-1.06zm1.06-10.96c.39-.39.39-1.03 0-1.41-.39-.39-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06zM7.05 18.36c.39-.39.39-1.03 0-1.41-.39-.39-1.03-.39-1.41 0l-1.06 1.06c-.39.39-.39 1.03 0 1.41s1.03.39 1.41 0l1.06-1.06z"
+                    />
+                  </svg>
+                  <span>Light</span>
+                </button>
+                <button class="theme-option" data-theme="dark" title="Dark">
+                  <svg
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="currentColor"
+                  >
+                    <path
+                      d="M12 3c-4.97 0-9 4.03-9 9s4.03 9 9 9 9-4.03 9-9c0-.46-.04-.92-.1-1.36-.98 1.37-2.58 2.26-4.4 2.26-2.98 0-5.4-2.42-5.4-5.4 0-1.81.89-3.42 2.26-4.4-.44-.06-.9-.1-1.36-.1z"
+                    />
+                  </svg>
+                  <span>Dark</span>
+                </button>
+              </div>
+            </div>
+            <div
+              class="setting-item"
+              style="flex-direction: column; gap: 12px; align-items: start"
+            >
+              <div class="setting-info">
+                <label class="setting-label">Marker Color</label>
+                <p class="setting-description">
+                  Color for bookmark markers on the progress bar
+                </p>
+              </div>
+              <div class="color-options" id="color-options">
+                <button class="color-option" data-color="yellow" title="Yellow">
+                  <span class="color-swatch" style="background: #d3ae60"></span>
+                </button>
+                <button class="color-option" data-color="cyan" title="Cyan">
+                  <span class="color-swatch" style="background: #06b6d4"></span>
+                </button>
+                <button class="color-option" data-color="green" title="Green">
+                  <span class="color-swatch" style="background: #22c55e"></span>
+                </button>
+                <button class="color-option" data-color="purple" title="Purple">
+                  <span class="color-swatch" style="background: #a855f7"></span>
+                </button>
+                <button class="color-option" data-color="pink" title="Pink">
+                  <span class="color-swatch" style="background: #ec4899"></span>
+                </button>
+                <button class="color-option" data-color="orange" title="Orange">
+                  <span class="color-swatch" style="background: #f97316"></span>
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Video Player Section -->
+          <section class="settings-section">
+            <h2 class="settings-section-title">Video Player</h2>
+            <div class="setting-item">
+              <div class="setting-info">
+                <label class="setting-label">Show Bookmark Markers</label>
+                <p class="setting-description">
+                  Display markers on the video progress bar
+                </p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="show-markers" checked />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+            <div class="setting-item">
+              <div class="setting-info">
+                <label class="setting-label">Show Bookmark Button</label>
+                <p class="setting-description">
+                  Display the bookmark button in player controls
+                </p>
+              </div>
+              <label class="toggle-switch">
+                <input type="checkbox" id="show-button" checked />
+                <span class="toggle-slider"></span>
+              </label>
+            </div>
+          </section>
+
+          <!-- Data Management Section -->
+          <section class="settings-section">
+            <h2 class="settings-section-title">Data Management</h2>
+
+            <!-- Export -->
+            <div class="setting-item setting-item-action">
+              <div class="setting-info">
+                <label class="setting-label">Export Bookmarks</label>
+                <p class="setting-description">
+                  Download all bookmarks as a JSON file
+                </p>
+              </div>
+              <button
+                type="button"
+                id="export-bookmarks-btn"
+                class="btn-action"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="7 10 12 15 17 10"></polyline>
+                  <line x1="12" y1="15" x2="12" y2="3"></line>
+                </svg>
+                Export
+              </button>
+            </div>
+
+            <!-- Import -->
+            <div class="setting-item setting-item-action">
+              <div class="setting-info">
+                <label class="setting-label">Import Bookmarks</label>
+                <p class="setting-description">
+                  Restore bookmarks from a backup file
+                </p>
+              </div>
+              <button
+                type="button"
+                id="import-bookmarks-btn"
+                class="btn-action"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                  <polyline points="17 8 12 3 7 8"></polyline>
+                  <line x1="12" y1="3" x2="12" y2="15"></line>
+                </svg>
+                Import
+              </button>
+            </div>
+
+            <input
+              type="file"
+              id="import-file-input"
+              accept=".json"
+              style="display: none"
+            />
+          </section>
+
+          <!-- Danger Zone Section -->
+          <section class="settings-section danger-zone-section">
+            <h2 class="settings-section-title danger-zone-title">
+              Danger Zone
+            </h2>
+            <div class="setting-item setting-item-action danger-zone-item">
+              <div class="setting-info">
+                <label class="setting-label">Delete All Data</label>
+                <p class="setting-description">
+                  Permanently delete all bookmarks and settings. This action
+                  cannot be undone.
+                </p>
+              </div>
+              <button type="button" id="delete-all-data-btn" class="btn-danger">
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <polyline points="3 6 5 6 21 6"></polyline>
+                  <path
+                    d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"
+                  ></path>
+                  <line x1="10" y1="11" x2="10" y2="17"></line>
+                  <line x1="14" y1="11" x2="14" y2="17"></line>
+                </svg>
+                Delete All
+              </button>
+            </div>
+          </section>
+
+          <!-- About Section -->
+          <section class="settings-section">
+            <h2 class="settings-section-title">About</h2>
+            <div class="about-info">
+              <p><strong>YouTube Bookmarker</strong> v1.0.0</p>
+              <p class="about-description">
+                Bookmark specific timestamps in YouTube videos with notes and
+                easy navigation.
+              </p>
+              <p class="about-credits">Made with &lt;3 by Dev EJ</p>
+            </div>
+          </section>
+        </div>
+
+        <footer class="settings-footer">
+          <button type="button" id="settings-back-btn" class="btn-back">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            Back
+          </button>
+          <p class="save-status" id="save-status"></p>
+        </footer>
+      </div>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

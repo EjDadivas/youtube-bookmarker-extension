@@ -1,0 +1,36 @@
+{
+  "name": "youtube-bookmarker-extension",
+  "version": "1.0.0",
+  "description": "Chrome extension for bookmarking YouTube video timestamps with notes",
+  "main": "manifest.json",
+  "scripts": {
+    "clean": "rm -rf dist youtube-bookmarker.zip",
+    "prebuild": "mkdir -p dist/popup dist/content dist/background dist/utils dist/icons",
+    "build:js": "esbuild popup/popup.js --minify --outfile=dist/popup/popup.js && esbuild content/content-script.js --minify --outfile=dist/content/content-script.js && esbuild background/background.js --minify --outfile=dist/background/background.js && esbuild utils/storage.js --minify --outfile=dist/utils/storage.js",
+    "build:css": "esbuild popup/popup.css --minify --outfile=dist/popup/popup.css && esbuild content/content-script.css --minify --outfile=dist/content/content-script.css",
+    "build:copy": "cp manifest.json dist/ && cp popup/popup.html dist/popup/ && cp icons/icon16.png icons/icon48.png icons/icon128.png dist/icons/",
+    "build": "npm run clean && npm run prebuild && npm run build:js && npm run build:css && npm run build:copy",
+    "package": "npm run build && cd dist && zip -r ../youtube-bookmarker.zip . && echo 'Package created: youtube-bookmarker.zip'",
+    "lint": "echo 'Linting not configured'",
+    "test": "node test/validate.js"
+  },
+  "keywords": [
+    "chrome-extension",
+    "youtube",
+    "bookmarker",
+    "productivity",
+    "timestamp"
+  ],
+  "author": "EjDadivas",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/EjDadivas/youtube-bookmarker-extension.git"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.0"
+  },
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}

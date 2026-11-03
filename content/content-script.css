@@ -1,0 +1,584 @@
+/* YouTube Bookmarker Content Script Styles */
+
+/* CSS Variables for theming */
+:root {
+  /* Logo Colors: Black #1c3447, Yellow/Gold #d3ae60, Red #dd2726 */
+
+  /* Button colors - always red */
+  --yt-bookmarker-btn-bg: #dd2726;
+  --yt-bookmarker-btn-bg-hover: #c42221;
+  --yt-bookmarker-btn-text: #ffffff;
+
+  /* Marker colors - customizable (default gold) */
+  --yt-bookmarker-marker-color: #d3ae60;
+  --yt-bookmarker-marker-bg: rgba(211, 174, 96, 0.5);
+  --yt-bookmarker-marker-bg-hover: rgba(211, 174, 96, 0.7);
+  --yt-bookmarker-text-on-marker: #1c3447;
+
+  /* Surface colors — dark theme defaults */
+  --yt-bookmarker-surface: #1c3447;
+  --yt-bookmarker-surface-light: #2a4560;
+  --yt-bookmarker-text: #ffffff;
+  --yt-bookmarker-text-secondary: #a8bfcf;
+  --yt-bookmarker-border: #3d5a73;
+  --yt-bookmarker-overlay-bg: rgba(28, 52, 71, 0.97);
+}
+
+/* Light theme overrides — scoped to overlay/popup elements */
+.yt-bookmarker-form-overlay[data-theme="light"],
+.yt-bookmarker-popup[data-theme="light"] {
+  --yt-bookmarker-surface: #f9f9f9;
+  --yt-bookmarker-surface-light: #eeeeee;
+  --yt-bookmarker-text: #1c3447;
+  --yt-bookmarker-text-secondary: #3d5a73;
+  --yt-bookmarker-border: #c5d4e0;
+  --yt-bookmarker-overlay-bg: rgba(249, 249, 249, 0.97);
+}
+
+/* System theme — light overrides when OS is in light mode */
+@media (prefers-color-scheme: light) {
+  .yt-bookmarker-form-overlay[data-theme="system"],
+  .yt-bookmarker-popup[data-theme="system"] {
+    --yt-bookmarker-surface: #f9f9f9;
+    --yt-bookmarker-surface-light: #eeeeee;
+    --yt-bookmarker-text: #1c3447;
+    --yt-bookmarker-text-secondary: #3d5a73;
+    --yt-bookmarker-border: #c5d4e0;
+    --yt-bookmarker-overlay-bg: rgba(249, 249, 249, 0.97);
+  }
+}
+
+/* ========================================
+   SEGMENT MARKERS ON PROGRESS BAR
+   ======================================== */
+
+/* Point indicator for bookmarks WITHOUT endTime */
+.yt-bookmarker-indicator {
+  position: absolute !important;
+  background-color: var(--yt-bookmarker-marker-color) !important;
+  z-index: 40 !important;
+  cursor: pointer !important;
+  opacity: 0.9 !important;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease !important;
+  border-radius: 1px !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3) !important;
+  width: 3px !important;
+  top: 0 !important;
+  bottom: 0 !important;
+}
+
+.yt-bookmarker-indicator:hover {
+  opacity: 1 !important;
+  transform: scaleX(1.5) !important;
+}
+
+/* Segment marker for bookmarks WITH endTime */
+.yt-bookmarker-segment {
+  position: absolute !important;
+  background-color: var(--yt-bookmarker-marker-bg) !important;
+  z-index: 39 !important;
+  cursor: pointer !important;
+  top: 0 !important;
+  bottom: 0 !important;
+  border-radius: 2px !important;
+  transition: background-color 0.2s ease !important;
+  border-left: 2px solid var(--yt-bookmarker-marker-color) !important;
+  border-right: 2px solid var(--yt-bookmarker-marker-color) !important;
+}
+
+.yt-bookmarker-segment:hover {
+  background-color: var(--yt-bookmarker-marker-bg-hover) !important;
+}
+
+/* Ensure markers don't interfere with YouTube's controls */
+.ytp-progress-bar-container .yt-bookmarker-indicator,
+.ytp-progress-bar .yt-bookmarker-indicator,
+.ytp-progress-bar-container .yt-bookmarker-segment,
+.ytp-progress-bar .yt-bookmarker-segment {
+  pointer-events: auto !important;
+}
+
+/* Hide markers when progress bar is not visible */
+.ytp-autohide .yt-bookmarker-indicator,
+.ytp-autohide .yt-bookmarker-segment {
+  opacity: 0.3 !important;
+}
+
+/* ========================================
+   HOVER POPUP
+   ======================================== */
+
+.yt-bookmarker-popup {
+  position: absolute !important;
+  background-color: var(--yt-bookmarker-surface) !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  border-radius: 8px !important;
+  padding: 12px !important;
+  min-width: 180px !important;
+  max-width: 280px !important;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5) !important;
+  z-index: 9999 !important;
+  pointer-events: auto !important;
+  opacity: 0 !important;
+  transform: translateY(5px) !important;
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease !important;
+  font-family: "Roboto", "Arial", sans-serif !important;
+  cursor: pointer !important;
+}
+
+.yt-bookmarker-popup.visible {
+  opacity: 1 !important;
+  transform: translateY(0) !important;
+}
+
+.yt-bookmarker-popup:not(.visible) {
+  pointer-events: none !important;
+}
+
+.yt-bookmarker-popup-badge {
+  display: inline-block !important;
+  background-color: var(--yt-bookmarker-marker-color) !important;
+  color: #000000 !important;
+  font-size: 9px !important;
+  font-weight: 600 !important;
+  padding: 2px 6px !important;
+  border-radius: 3px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  margin-bottom: 8px !important;
+}
+
+.yt-bookmarker-popup-time {
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 14px !important;
+  font-weight: 500 !important;
+  margin-bottom: 4px !important;
+}
+
+.yt-bookmarker-popup-title {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-size: 12px !important;
+  line-height: 1.4 !important;
+  margin-bottom: 8px !important;
+  display: -webkit-box !important;
+  -webkit-line-clamp: 2 !important;
+  -webkit-box-orient: vertical !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+.yt-bookmarker-popup-hint {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-size: 10px !important;
+  font-style: italic !important;
+  border-top: 1px solid var(--yt-bookmarker-border) !important;
+  padding-top: 8px !important;
+  margin-top: 4px !important;
+}
+
+/* ========================================
+   + BOOKMARK BUTTON IN PLAYER CONTROLS
+   ======================================== */
+
+button.yt-bookmarker-btn {
+  all: unset !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 5px !important;
+  background: var(--yt-bookmarker-btn-bg) !important;
+  color: var(--yt-bookmarker-btn-text) !important;
+  border: none !important;
+  border-radius: 3px !important;
+  padding: 6px 10px !important;
+  font-size: 11px !important;
+  font-weight: 600 !important;
+  font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;
+  cursor: pointer !important;
+  margin: 0 6px !important;
+  height: auto !important;
+  min-width: auto !important;
+  line-height: 1.2 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.3px !important;
+  box-sizing: border-box !important;
+  flex-shrink: 0 !important;
+  position: relative !important;
+  z-index: 50 !important;
+}
+
+button.yt-bookmarker-btn:hover {
+  background: var(--yt-bookmarker-btn-bg-hover) !important;
+}
+
+button.yt-bookmarker-btn:focus {
+  outline: none !important;
+}
+
+button.yt-bookmarker-btn svg {
+  width: 14px !important;
+  height: 14px !important;
+  fill: var(--yt-bookmarker-btn-text) !important;
+  flex-shrink: 0 !important;
+  display: block !important;
+}
+
+button.yt-bookmarker-btn .yt-bookmarker-btn-text {
+  white-space: nowrap !important;
+  display: inline !important;
+}
+
+/* Button autohide behavior - sync with YouTube controls */
+.ytp-autohide button.yt-bookmarker-btn {
+  opacity: 0 !important;
+  pointer-events: none !important;
+  transition: opacity 0.25s cubic-bezier(0.4, 0, 1, 1) !important;
+}
+
+/* Hide button text on narrow screens */
+@media (max-width: 700px) {
+  button.yt-bookmarker-btn .yt-bookmarker-btn-text {
+    display: none !important;
+  }
+}
+
+/* ========================================
+   RIGHT-SIDE SLIDE-IN FORM PANEL
+   ======================================== */
+
+.yt-bookmarker-form-overlay {
+  position: absolute !important;
+  top: 0 !important;
+  right: 0 !important;
+  bottom: 0 !important;
+  width: 320px !important;
+  max-width: 40% !important;
+  background-color: var(--yt-bookmarker-overlay-bg) !important;
+  backdrop-filter: blur(8px) !important;
+  z-index: 100 !important;
+  transform: translateX(100%) !important;
+  transition: transform 0.25s ease-out !important;
+  display: flex !important;
+  flex-direction: column !important;
+  font-family: "Roboto", "Arial", sans-serif !important;
+  border-left: 1px solid var(--yt-bookmarker-border) !important;
+  box-shadow: -4px 0 16px rgba(0, 0, 0, 0.3) !important;
+}
+
+.yt-bookmarker-form-overlay.visible {
+  transform: translateX(0) !important;
+}
+
+/* Fullscreen support */
+:fullscreen .yt-bookmarker-form-overlay,
+:-webkit-full-screen .yt-bookmarker-form-overlay,
+:-moz-full-screen .yt-bookmarker-form-overlay {
+  position: fixed !important;
+  height: 100vh !important;
+}
+
+.yt-bookmarker-form-header {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 16px !important;
+  border-bottom: 1px solid var(--yt-bookmarker-border) !important;
+}
+
+.yt-bookmarker-form-title {
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  margin: 0 !important;
+}
+
+.yt-bookmarker-form-close {
+  background: none !important;
+  border: none !important;
+  color: var(--yt-bookmarker-text-secondary) !important;
+  cursor: pointer !important;
+  padding: 4px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  border-radius: 4px !important;
+  transition:
+    background-color 0.2s ease,
+    color 0.2s ease !important;
+}
+
+.yt-bookmarker-form-close:hover {
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  color: var(--yt-bookmarker-text) !important;
+}
+
+.yt-bookmarker-form-close svg {
+  width: 20px !important;
+  height: 20px !important;
+}
+
+.yt-bookmarker-form-body {
+  flex: 1 !important;
+  padding: 16px !important;
+  overflow-y: auto !important;
+}
+
+.yt-bookmarker-form-group {
+  margin-bottom: 16px !important;
+}
+
+.yt-bookmarker-form-label {
+  display: block !important;
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+  margin-bottom: 6px !important;
+}
+
+.yt-bookmarker-form-time-row {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+}
+
+.yt-bookmarker-form-input {
+  flex: 1 !important;
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  border-radius: 4px !important;
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 14px !important;
+  padding: 10px 12px !important;
+  font-family: "Roboto Mono", monospace !important;
+  transition: border-color 0.2s ease !important;
+}
+
+.yt-bookmarker-form-input:focus {
+  outline: none !important;
+  border-color: var(--yt-bookmarker-btn-bg) !important;
+}
+
+.yt-bookmarker-form-input::placeholder {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  opacity: 0.6 !important;
+}
+
+.yt-bookmarker-form-capture-btn {
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  border-radius: 4px !important;
+  color: var(--yt-bookmarker-text-secondary) !important;
+  cursor: pointer !important;
+  padding: 10px !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease !important;
+}
+
+.yt-bookmarker-form-capture-btn:hover {
+  background-color: var(--yt-bookmarker-border) !important;
+  border-color: var(--yt-bookmarker-text-secondary) !important;
+  color: var(--yt-bookmarker-text) !important;
+}
+
+.yt-bookmarker-form-capture-btn svg {
+  width: 16px !important;
+  height: 16px !important;
+}
+
+.yt-bookmarker-form-textarea {
+  width: 100% !important;
+  min-height: 100px !important;
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  border-radius: 4px !important;
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 14px !important;
+  padding: 10px 12px !important;
+  font-family: "Roboto", "Arial", sans-serif !important;
+  resize: vertical !important;
+  transition: border-color 0.2s ease !important;
+  box-sizing: border-box !important;
+}
+
+.yt-bookmarker-form-textarea:focus {
+  outline: none !important;
+  border-color: var(--yt-bookmarker-btn-bg) !important;
+}
+
+.yt-bookmarker-form-textarea::placeholder {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  opacity: 0.6 !important;
+}
+
+.yt-bookmarker-form-footer {
+  display: flex !important;
+  gap: 8px !important;
+  padding: 16px !important;
+  border-top: 1px solid var(--yt-bookmarker-border) !important;
+}
+
+.yt-bookmarker-form-btn {
+  flex: 1 !important;
+  padding: 10px 16px !important;
+  border-radius: 4px !important;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  cursor: pointer !important;
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.3px !important;
+}
+
+.yt-bookmarker-form-btn-cancel {
+  background-color: transparent !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  color: var(--yt-bookmarker-text-secondary) !important;
+}
+
+.yt-bookmarker-form-btn-cancel:hover {
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  color: var(--yt-bookmarker-text) !important;
+}
+
+.yt-bookmarker-form-btn-save {
+  background-color: var(--yt-bookmarker-btn-bg) !important;
+  border: none !important;
+  color: var(--yt-bookmarker-btn-text) !important;
+}
+
+.yt-bookmarker-form-btn-save:hover {
+  background-color: var(--yt-bookmarker-btn-bg-hover) !important;
+}
+
+.yt-bookmarker-form-btn-save:disabled {
+  opacity: 0.5 !important;
+  cursor: not-allowed !important;
+}
+
+/* Optional end time hint */
+.yt-bookmarker-form-hint {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-size: 10px !important;
+  font-style: italic !important;
+  margin-top: 4px !important;
+}
+
+/* ========================================
+   BOOKMARK VIEW MODE (READ-ONLY)
+   ======================================== */
+
+.yt-bookmarker-view-badge-row {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  margin-bottom: 20px !important;
+}
+
+.yt-bookmarker-view-badge {
+  display: inline-block !important;
+  background-color: var(--yt-bookmarker-btn-bg) !important;
+  color: var(--yt-bookmarker-btn-text) !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  padding: 4px 8px !important;
+  border-radius: 4px !important;
+  text-transform: uppercase !important;
+  letter-spacing: 0.5px !important;
+}
+
+.yt-bookmarker-view-date {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-size: 11px !important;
+}
+
+.yt-bookmarker-view-value {
+  background-color: var(--yt-bookmarker-surface-light) !important;
+  border: 1px solid var(--yt-bookmarker-border) !important;
+  border-radius: 4px !important;
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 14px !important;
+  padding: 10px 12px !important;
+}
+
+.yt-bookmarker-view-time {
+  font-family: "Roboto Mono", monospace !important;
+  font-weight: 500 !important;
+}
+
+.yt-bookmarker-view-notes {
+  min-height: 60px !important;
+  white-space: pre-wrap !important;
+  word-break: break-word !important;
+  line-height: 1.5 !important;
+}
+
+.yt-bookmarker-view-empty {
+  color: var(--yt-bookmarker-text-secondary) !important;
+  font-style: italic !important;
+  opacity: 0.7 !important;
+}
+
+/* View mode footer buttons with icons */
+.yt-bookmarker-view-mode .yt-bookmarker-form-footer {
+  gap: 10px !important;
+}
+
+.yt-bookmarker-view-jump-btn,
+.yt-bookmarker-view-edit-btn {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+}
+
+.yt-bookmarker-view-jump-btn svg,
+.yt-bookmarker-view-edit-btn svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+
+/* ========================================
+   RESPONSIVE ADJUSTMENTS
+   ======================================== */
+
+@media (max-width: 768px) {
+  .yt-bookmarker-indicator {
+    width: 3px !important;
+  }
+
+  .yt-bookmarker-form-overlay {
+    width: 280px !important;
+    max-width: 60% !important;
+  }
+
+  .yt-bookmarker-popup {
+    min-width: 150px !important;
+    max-width: 220px !important;
+    padding: 10px !important;
+  }
+}
+
+/* ========================================
+   AD PLAYBACK HANDLING
+   ======================================== */
+
+.ad-showing .yt-bookmarker-btn,
+.ad-showing .yt-bookmarker-indicator,
+.ad-showing .yt-bookmarker-segment {
+  display: none !important;
+}

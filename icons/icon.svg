@@ -1,0 +1,12 @@
+<svg width="128" height="128" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">
+  <!-- Background circle - Logo Red -->
+  <circle cx="64" cy="64" r="60" fill="#dd2726" stroke="#c42221" stroke-width="4"/>
+
+  <!-- Play button triangle -->
+  <polygon points="45,35 45,93 85,64" fill="white"/>
+
+  <!-- Bookmark ribbon - Logo Gold -->
+  <rect x="75" y="25" width="20" height="25" rx="2" fill="#d3ae60" stroke="#c49d50" stroke-width="1"/>
+  <rect x="85" y="40" width="10" height="15" rx="2" fill="#d3ae60" stroke="#c49d50" stroke-width="1"/>
+  <circle cx="80" cy="30" r="3" fill="#1c3447"/>
+</svg>
