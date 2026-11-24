@@ -219,6 +219,11 @@ button.yt-bookmarker-btn:focus {
   outline: none !important;
 }
 
+button.yt-bookmarker-btn:focus-visible {
+  outline: 2px solid #ffffff !important;
+  outline-offset: 2px !important;
+}
+
 button.yt-bookmarker-btn svg {
   width: 14px !important;
   height: 14px !important;

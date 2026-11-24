@@ -4,3 +4,5 @@ youtube-bookmarker.zip
 .DS_Store
 youtube-bookmarker*.zip
 .claude/settings.local.json
+.playwright-mcp/
+.playwright-cli/

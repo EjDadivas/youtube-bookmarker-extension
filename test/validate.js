@@ -13,6 +13,9 @@ const REQUIRED_FILES = [
     'popup/popup.html',
     'popup/popup.css',
     'popup/popup.js',
+    'library/library.html',
+    'library/library.css',
+    'library/library.js',
     'content/content-script.js',
     'content/content-script.css',
     'background/background.js',
@@ -85,6 +88,7 @@ function validateManifest() {
 function validateJavaScriptFiles() {
     const jsFiles = [
         'popup/popup.js',
+        'library/library.js',
         'content/content-script.js',
         'background/background.js',
         'utils/storage.js'

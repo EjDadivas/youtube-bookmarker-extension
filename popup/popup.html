@@ -14,9 +14,42 @@
     <div id="popup-container">
       <div id="header">
         <span class="header-title">YouTube Bookmarker</span>
+        <div class="header-search" id="header-search" hidden>
+          <label for="search-input" class="visually-hidden">Search</label>
+          <input
+            type="search"
+            id="search-input"
+            placeholder="Search"
+            autocomplete="off"
+          />
+        </div>
         <div class="header-actions">
-          <button class="header-icon-btn" id="search-btn" title="Search">
+          <button
+            class="header-icon-btn"
+            id="search-btn"
+            title="Search"
+            aria-label="Search"
+            aria-expanded="false"
+            aria-controls="header-search"
+          >
             <svg
+              class="icon-close"
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M18 6 6 18"></path>
+              <path d="m6 6 12 12"></path>
+            </svg>
+            <svg
+              class="icon-search"
+              aria-hidden="true"
               width="20"
               height="20"
               viewBox="0 0 24 24"
@@ -57,6 +90,24 @@
             <h2>My Library</h2>
             <span class="collection-count" id="collection-count"></span>
           </div>
+          <!-- Opens library/library.html in a full tab -->
+          <button type="button" id="open-library-btn" class="open-library-card">
+            <span class="open-library-icon" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <path d="M9 4v16"></path>
+              </svg>
+            </span>
+            <span class="open-library-text">
+              <span class="open-library-title">Open full library</span>
+              <span class="open-library-subtitle">Watch and review every bookmark in a tab</span>
+            </span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h6v6"></path>
+              <path d="M10 14 21 3"></path>
+              <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+            </svg>
+          </button>
           <!-- Tag Filter Bar -->
           <div class="tag-filter-bar">
             <button class="tag-filter-btn" id="tag-filter-btn">
@@ -197,7 +248,7 @@
             >
               <path d="m15 18-6-6 6-6" />
             </svg>
-            Back
+            Library
           </button>
         </footer>
       </div>
@@ -411,7 +462,7 @@
             <h2 class="settings-section-title">Video Player</h2>
             <div class="setting-item">
               <div class="setting-info">
-                <label class="setting-label">Show Bookmark Markers</label>
+                <label class="setting-label" for="show-markers">Show Bookmark Markers</label>
                 <p class="setting-description">
                   Display markers on the video progress bar
                 </p>
@@ -423,7 +474,7 @@
             </div>
             <div class="setting-item">
               <div class="setting-info">
-                <label class="setting-label">Show Bookmark Button</label>
+                <label class="setting-label" for="show-button">Show Bookmark Button</label>
                 <p class="setting-description">
                   Display the bookmark button in player controls
                 </p>

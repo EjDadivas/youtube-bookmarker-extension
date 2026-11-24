@@ -156,14 +156,6 @@ class YouTubeContentScript {
         document.documentElement.style.setProperty('--yt-bookmarker-primary-hover', colors.hover);
         document.documentElement.style.setProperty('--yt-bookmarker-text-on-marker', colors.textOnColor);
 
-        // Update button colors if it exists
-        if (this.bookmarkButton) {
-            const svg = this.bookmarkButton.querySelector('svg');
-            const text = this.bookmarkButton.querySelector('.yt-bookmarker-btn-text');
-            if (svg) svg.style.fill = colors.textOnColor;
-            if (text) text.style.color = colors.textOnColor;
-        }
-
         // Update popup badge color
         if (this.hoverPopup) {
             const badge = this.hoverPopup.querySelector('.yt-bookmarker-popup-badge');
@@ -300,6 +292,11 @@ class YouTubeContentScript {
         this.cancelHidePopup();
         this.currentPopupBookmark = null;
 
+        if (this.adObserver) {
+            this.adObserver.disconnect();
+            this.adObserver = null;
+        }
+
         // Disconnect observer
         if (this.controlsObserver) {
             this.controlsObserver.disconnect();
@@ -316,6 +313,12 @@ class YouTubeContentScript {
 
         const checkForPlayer = () => {
             attempts++;
+
+            // Don't initialize against an ad video; keep waiting (bounded)
+            if (this.isAdShowing() && attempts < 600) {
+                setTimeout(checkForPlayer, 500);
+                return;
+            }
 
             // Try multiple ways to find the video player
             const possiblePlayers = [
@@ -388,12 +391,75 @@ class YouTubeContentScript {
             // Create form panel (hidden by default)
             this.createBookmarkFormElement();
 
+            this.setupAdAndDurationListeners();
+
             this.isInitialized = true;
             console.log('YouTube Bookmarker: Initialized for video', this.videoId);
 
         } catch (error) {
             console.error('YouTube Bookmarker: Error during initialization:', error);
         }
+    }
+
+    isAdShowing() {
+        const moviePlayer = document.querySelector('#movie_player');
+        return !!(moviePlayer && moviePlayer.classList.contains('ad-showing'));
+    }
+
+    // Always return the live <video> element (YouTube may swap it)
+    getVideoElement() {
+        if (this.player instanceof HTMLVideoElement && this.player.isConnected) {
+            return this.player;
+        }
+        const video = document.querySelector('#movie_player video.html5-main-video') ||
+                      document.querySelector('#movie_player video') ||
+                      document.querySelector('video');
+        if (video) this.player = video;
+        return video;
+    }
+
+    showAdNotice() {
+        const host = document.querySelector('#movie_player') || document.body;
+        if (this.adNotice) this.adNotice.remove();
+        const notice = document.createElement('div');
+        notice.textContent = 'Wait for the ad to finish';
+        notice.style.cssText = 'position:absolute;left:50%;top:12%;transform:translateX(-50%);' +
+            'z-index:2147483647;background:rgba(0,0,0,0.85);color:#fff;padding:8px 14px;' +
+            'border-radius:6px;font:14px sans-serif;pointer-events:none;';
+        host.appendChild(notice);
+        this.adNotice = notice;
+        setTimeout(() => {
+            notice.remove();
+            if (this.adNotice === notice) this.adNotice = null;
+        }, 2500);
+    }
+
+    setupAdAndDurationListeners() {
+        // Media events don't bubble, but can be captured on document (covers swapped <video> elements)
+        if (!this.mediaListenersAttached) {
+            this.mediaListenersAttached = true;
+            const onMedia = (e) => {
+                if (e.target instanceof HTMLVideoElement && this.isInitialized && !this.isAdShowing()) {
+                    this.injectBookmarkIndicators();
+                }
+            };
+            document.addEventListener('durationchange', onMedia, true);
+            document.addEventListener('loadedmetadata', onMedia, true);
+        }
+
+        if (this.adObserver) this.adObserver.disconnect();
+        const moviePlayer = document.querySelector('#movie_player');
+        if (!moviePlayer) return;
+        let wasAd = this.isAdShowing();
+        this.adObserver = new MutationObserver(() => {
+            const isAd = this.isAdShowing();
+            if (wasAd && !isAd) {
+                this.getVideoElement();
+                this.injectBookmarkIndicators();
+            }
+            wasAd = isAd;
+        });
+        this.adObserver.observe(moviePlayer, { attributes: true, attributeFilter: ['class'] });
     }
 
     getVideoTitle() {
@@ -436,6 +502,9 @@ class YouTubeContentScript {
     }
 
     injectBookmarkIndicators() {
+        // Never compute marker positions against an ad's duration
+        if (this.isAdShowing()) return;
+
         // Check if markers should be shown
         if (!this.settings.showMarkers) {
             // Remove any existing markers
@@ -524,12 +593,10 @@ class YouTubeContentScript {
 
     getVideoDuration() {
         try {
-            if (this.player && this.player.duration) {
-                return this.player.duration;
-            }
+            if (this.isAdShowing()) return null;
 
             // Try HTML5 video element
-            const videoElement = document.querySelector('video');
+            const videoElement = this.getVideoElement();
             if (videoElement && videoElement.duration) {
                 return videoElement.duration;
             }
@@ -547,12 +614,8 @@ class YouTubeContentScript {
 
     getCurrentTime() {
         try {
-            if (this.player && typeof this.player.getCurrentTime === 'function') {
-                return this.player.getCurrentTime();
-            }
-
             // Try HTML5 video element
-            const videoElement = document.querySelector('video');
+            const videoElement = this.getVideoElement();
             if (videoElement && videoElement.currentTime !== undefined) {
                 return videoElement.currentTime;
             }
@@ -570,13 +633,13 @@ class YouTubeContentScript {
 
     jumpToTime(time) {
         try {
-            if (this.player && typeof this.player.seekTo === 'function') {
-                this.player.seekTo(time);
-                return;
+            if (this.isAdShowing()) {
+                this.showAdNotice();
+                return false;
             }
 
             // Try HTML5 video element
-            const videoElement = document.querySelector('video');
+            const videoElement = this.getVideoElement();
             if (videoElement) {
                 videoElement.currentTime = time;
                 return;
@@ -764,20 +827,15 @@ class YouTubeContentScript {
             return;
         }
 
-        // Get text color based on marker color
-        const colorKey = this.settings.markerColor || 'yellow';
-        const colors = COLOR_MAP[colorKey] || COLOR_MAP.yellow;
-        const textColor = colors.textOnColor;
-
         // Create the button
         this.bookmarkButton = document.createElement('button');
         this.bookmarkButton.className = 'yt-bookmarker-btn';
         this.bookmarkButton.setAttribute('aria-label', 'Add bookmark');
         this.bookmarkButton.innerHTML = `
-            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" style="fill: ${textColor};">
+            <svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
                 <path d="M17 3H7c-1.1 0-2 .9-2 2v16l7-3 7 3V5c0-1.1-.9-2-2-2zm0 15l-5-2.18L7 18V5h10v13z"/>
             </svg>
-            <span class="yt-bookmarker-btn-text" style="color: ${textColor};">Bookmark</span>
+            <span class="yt-bookmarker-btn-text">Bookmark</span>
         `;
         this.bookmarkButton.title = 'Add bookmark at current time';
 
@@ -887,6 +945,10 @@ class YouTubeContentScript {
 
         captureBtns.forEach(btn => {
             btn.addEventListener('click', () => {
+                if (this.isAdShowing()) {
+                    this.showAdNotice();
+                    return;
+                }
                 const target = btn.dataset.target;
                 const currentTime = this.getCurrentTime();
                 const formattedTime = this.formatTime(currentTime);
@@ -922,6 +984,11 @@ class YouTubeContentScript {
     }
 
     showInPageForm() {
+        if (this.isAdShowing()) {
+            this.showAdNotice();
+            return;
+        }
+
         // Hide any existing view panel first
         this.hideBookmarkView();
 
@@ -1217,6 +1284,11 @@ class YouTubeContentScript {
     }
 
     async saveBookmarkFromPage() {
+        if (this.isAdShowing()) {
+            this.showAdNotice();
+            return;
+        }
+
         const startTimeInput = this.formPanel.querySelector('#yt-bookmarker-start-time');
         const endTimeInput = this.formPanel.querySelector('#yt-bookmarker-end-time');
         const notesInput = this.formPanel.querySelector('#yt-bookmarker-notes');
@@ -1281,7 +1353,9 @@ class YouTubeContentScript {
         try {
             switch (request.action) {
                 case 'getVideoInfo':
-                    if (!this.isInitialized || !this.videoTitle) {
+                    if (this.isAdShowing()) {
+                        sendResponse({ error: 'Wait for the ad to finish', adShowing: true, videoId: this.videoId });
+                    } else if (!this.isInitialized || !this.videoTitle) {
                         sendResponse({
                             error: 'Content script not ready',
                             ready: false,
@@ -1299,7 +1373,9 @@ class YouTubeContentScript {
                     break;
 
                 case 'getCurrentTime':
-                    if (!this.isInitialized) {
+                    if (this.isAdShowing()) {
+                        sendResponse({ error: 'Wait for the ad to finish', adShowing: true });
+                    } else if (!this.isInitialized) {
                         sendResponse({
                             error: 'Content script not ready',
                             ready: false
@@ -1313,7 +1389,10 @@ class YouTubeContentScript {
                     break;
 
                 case 'jumpToTime':
-                    if (!this.isInitialized) {
+                    if (this.isAdShowing()) {
+                        this.showAdNotice();
+                        sendResponse({ error: 'Wait for the ad to finish', adShowing: true });
+                    } else if (!this.isInitialized) {
                         sendResponse({ error: 'Content script not ready' });
                     } else {
                         this.jumpToTime(request.time);

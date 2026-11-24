@@ -435,6 +435,12 @@ class YouTubeBookmarkerPopup {
 
     // Edit video tags button (in video player view)
     this.editVideoTagsBtn = document.getElementById("edit-video-tags-btn");
+
+    // Header search
+    this.headerEl = document.getElementById("header");
+    this.searchBtn = document.getElementById("search-btn");
+    this.headerSearch = document.getElementById("header-search");
+    this.searchInput = document.getElementById("search-input");
   }
 
   setupEventListeners() {
@@ -442,6 +448,28 @@ class YouTubeBookmarkerPopup {
     this.bookmarkForm.addEventListener("submit", (e) =>
       this.handleBookmarkSubmit(e),
     );
+
+    // Full-page library
+    document
+      .getElementById("open-library-btn")
+      .addEventListener("click", () => this.openLibraryPage());
+
+    // Header search
+    this.searchBtn.addEventListener("click", () => {
+      if (this.headerSearch.hidden) {
+        this.openSearch();
+      } else {
+        this.closeSearch();
+      }
+    });
+    this.searchInput.addEventListener("input", () => this.applySearch());
+    this.searchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        this.closeSearch();
+        this.searchBtn.focus();
+      }
+    });
 
     // Get current time button
     this.getCurrentTimeBtn.addEventListener("click", () =>
@@ -674,6 +702,16 @@ class YouTubeBookmarkerPopup {
           2000,
         );
 
+        if (response && response.adShowing) {
+          // Init is deferred during ads; show the message and stored bookmarks
+          if (this.videoTitleEl) {
+            this.videoTitleEl.textContent = response.error;
+          }
+          this.showError(response.error + ", then reopen this popup.");
+          this.loadBookmarks();
+          return;
+        }
+
         if (response && response.ready && response.title) {
           // Content script is ready and has video info
           this.videoTitle = response.title;
@@ -823,6 +861,8 @@ class YouTubeBookmarkerPopup {
       if (response && response.ready && response.currentTime !== undefined) {
         this.currentTime = response.currentTime;
         this.startTimeInput.value = this.formatTime(this.currentTime);
+      } else if (response && response.adShowing) {
+        this.showError(response.error);
       } else if (response && !response.ready) {
         this.showError("YouTube page is still loading. Please wait a moment.");
       }
@@ -847,6 +887,8 @@ class YouTubeBookmarkerPopup {
       if (response && response.ready && response.currentTime !== undefined) {
         this.currentTime = response.currentTime;
         this.endTimeInput.value = this.formatTime(this.currentTime);
+      } else if (response && response.adShowing) {
+        this.showError(response.error);
       } else if (response && !response.ready) {
         this.showError("YouTube page is still loading. Please wait a moment.");
       }
@@ -865,13 +907,19 @@ class YouTubeBookmarkerPopup {
     }
 
     const startTime = this.parseTime(this.startTimeInput.value);
-    const endTime = this.endTimeInput.value.trim()
-      ? this.parseTime(this.endTimeInput.value)
-      : null;
+    const hasEndTime = this.endTimeInput.value.trim() !== "";
+    const endTime = hasEndTime ? this.parseTime(this.endTimeInput.value) : null;
     const notes = this.notesInput.value.trim();
 
     if (startTime === null) {
-      this.showError("Invalid start time format");
+      this.showError("Start time should look like 12:34 or 1:02:34");
+      this.startTimeInput.focus();
+      return;
+    }
+
+    if (hasEndTime && endTime === null) {
+      this.showError("End time should look like 12:34 or 1:02:34");
+      this.endTimeInput.focus();
       return;
     }
 
@@ -969,6 +1017,7 @@ class YouTubeBookmarkerPopup {
     }
 
     if (bookmarks.length === 0) {
+      this.noBookmarksEl.textContent = "No bookmarks found for this video";
       this.noBookmarksEl.style.display = "block";
       return;
     }
@@ -980,6 +1029,9 @@ class YouTubeBookmarkerPopup {
       const bookmarkEl = this.createBookmarkElement(bookmark, isActive);
       this.bookmarksList.appendChild(bookmarkEl);
     });
+
+    // Keep an open search applied after the list re-renders (e.g. after a delete)
+    this.applySearch();
   }
 
   updateBookmarkActiveStates() {
@@ -1038,17 +1090,28 @@ class YouTubeBookmarkerPopup {
       ? `${this.formatTime(bookmark.startTime)} - ${this.formatTime(bookmark.endTime)}`
       : this.formatTime(bookmark.startTime);
 
-    // Create bookmark title from notes or use default
-    const title = bookmark.notes
-      ? bookmark.notes.split("\n")[0].substring(0, 50) +
-        (bookmark.notes.length > 50 ? "..." : "")
-      : "Untitled Bookmark";
+    // Split notes into a title and body without showing the same text twice:
+    // a short first line becomes the title and the rest is the body; a long
+    // first line means the notes are one paragraph, so show them as body only.
+    // String() guards against non-string notes from imported files (e.g. a number)
+    const notes = String(bookmark.notes ?? "").trim();
+    const [firstLine = "", ...restLines] = notes.split("\n");
+    let title = "";
+    let body = "";
+    if (!notes) {
+      title = "Untitled Bookmark";
+    } else if (firstLine.trim().length <= 60) {
+      title = firstLine.trim();
+      body = restLines.join("\n").trim();
+    } else {
+      body = notes;
+    }
 
-    const description = bookmark.notes || "No notes added";
+    div.dataset.search = `${timeRange} ${notes}`.toLowerCase();
 
     div.innerHTML = `
       <div class="bookmark-header">
-        <span class="bookmark-time-badge">${escapeHtml(timeRange)}</span>
+        <button type="button" class="bookmark-time-badge" aria-label="Jump to ${escapeHtml(timeRange)}">${escapeHtml(timeRange)}</button>
         <div class="bookmark-actions">
           <button class="bookmark-action-btn btn-edit" data-id="${escapeHtml(bookmark.id)}" title="Edit">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
@@ -1062,8 +1125,8 @@ class YouTubeBookmarkerPopup {
           </button>
         </div>
       </div>
-      <h3 class="bookmark-title">${escapeHtml(title)}</h3>
-      <p class="bookmark-notes">${escapeHtml(description)}</p>
+      ${title ? `<h3 class="bookmark-title">${escapeHtml(title)}</h3>` : ""}
+      ${body ? `<p class="bookmark-notes">${escapeHtml(body)}</p>` : ""}
     `;
 
     // Add event listeners
@@ -1161,7 +1224,10 @@ class YouTubeBookmarkerPopup {
       if (response && response.success) {
         window.close(); // Close popup after jumping
       } else {
-        this.showError("Failed to jump to bookmark");
+        this.showError(
+          (response && response.adShowing && response.error) ||
+            "Failed to jump to bookmark",
+        );
       }
     } catch (error) {
       console.error("Error jumping to bookmark:", error);
@@ -1181,8 +1247,59 @@ class YouTubeBookmarkerPopup {
     this.notesInput.focus();
   }
 
+  // Styled replacement for window.confirm(), matching the delete-video modal.
+  // Resolves true when the user confirms.
+  showConfirmModal({ title, message, confirmLabel = "Delete" }) {
+    return new Promise((resolve) => {
+      const overlay = document.createElement("div");
+      overlay.className = "modal-overlay";
+      overlay.innerHTML = `
+        <div class="modal-content" role="alertdialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message">
+          <div class="modal-header">
+            <h3 id="confirm-modal-title">${escapeHtml(title)}</h3>
+            <p id="confirm-modal-message">${escapeHtml(message)}</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="modal-btn modal-btn-cancel">Cancel</button>
+            <button type="button" class="modal-btn modal-btn-danger">${escapeHtml(confirmLabel)}</button>
+          </div>
+        </div>
+      `;
+
+      const onKeydown = (e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          close(false);
+        }
+      };
+      const close = (result) => {
+        document.removeEventListener("keydown", onKeydown, true);
+        overlay.remove();
+        resolve(result);
+      };
+
+      overlay
+        .querySelector(".modal-btn-cancel")
+        .addEventListener("click", () => close(false));
+      overlay
+        .querySelector(".modal-btn-danger")
+        .addEventListener("click", () => close(true));
+      overlay.addEventListener("click", (e) => {
+        if (e.target === overlay) close(false);
+      });
+      document.addEventListener("keydown", onKeydown, true);
+
+      document.body.appendChild(overlay);
+      overlay.querySelector(".modal-btn-cancel").focus();
+    });
+  }
+
   async deleteBookmark(bookmarkId) {
-    if (!confirm("Are you sure you want to delete this bookmark?")) {
+    const confirmed = await this.showConfirmModal({
+      title: "Delete bookmark",
+      message: "This bookmark and its notes will be permanently deleted.",
+    });
+    if (!confirmed) {
       return;
     }
 
@@ -1191,6 +1308,12 @@ class YouTubeBookmarkerPopup {
         this.currentVideoId,
         bookmarkId,
       );
+      const remaining = await this.bookmarkStorage.getBookmarksForVideo(
+        this.currentVideoId,
+      );
+      if (!remaining || remaining.length === 0) {
+        await this.tagStorage.removeVideoTags(this.currentVideoId);
+      }
       await this.loadBookmarks();
       this.showSuccess("Bookmark deleted!");
     } catch (error) {
@@ -1215,20 +1338,23 @@ class YouTubeBookmarkerPopup {
       .padStart(2, "0")}`;
   }
 
+  // Returns seconds, or null for anything that isn't MM:SS or HH:MM:SS
+  // (e.g. "12:", "5", "1:75"), so half-typed times never get saved.
   parseTime(timeString) {
-    const parts = timeString
-      .split(":")
-      .map((part) => parseInt(part.trim(), 10));
+    const value = (timeString || "").trim();
+    if (!/^\d+(:\d{1,2}){1,2}$/.test(value)) return null;
+
+    const parts = value.split(":").map(Number);
+    if (parts[parts.length - 1] > 59) return null;
 
     if (parts.length === 3) {
       // HH:MM:SS
+      if (parts[1] > 59) return null;
       return parts[0] * 3600 + parts[1] * 60 + parts[2];
-    } else if (parts.length === 2) {
-      // MM:SS
-      return parts[0] * 60 + parts[1];
     }
 
-    return null;
+    // MM:SS
+    return parts[0] * 60 + parts[1];
   }
 
   formatTimeInput(input) {
@@ -1265,6 +1391,82 @@ class YouTubeBookmarkerPopup {
     this.showMessage(message, "error");
   }
 
+  // ========================================
+  // HEADER SEARCH
+  // Filters whichever list is on screen: videos in the library view,
+  // bookmarks in the video view. Hidden on the form and settings views.
+  // ========================================
+
+  getSearchTarget() {
+    const historyView = document.getElementById("history-view");
+    if (historyView && historyView.style.display !== "none") {
+      return {
+        items: document.querySelectorAll("#history-list .video-history-item"),
+        emptyEl: document.getElementById("no-history"),
+        noun: "videos",
+      };
+    }
+    if (this.videoPlayerView && this.videoPlayerView.style.display !== "none") {
+      return {
+        items: this.bookmarksList.querySelectorAll(".bookmark-item"),
+        emptyEl: this.noBookmarksEl,
+        noun: "bookmarks",
+      };
+    }
+    return null;
+  }
+
+  openSearch() {
+    const target = this.getSearchTarget();
+    this.searchInput.placeholder =
+      target && target.noun === "bookmarks"
+        ? "Search this video's bookmarks"
+        : "Search videos and notes";
+    this.headerSearch.hidden = false;
+    this.headerEl.classList.add("is-searching");
+    this.searchBtn.setAttribute("aria-expanded", "true");
+    this.searchBtn.setAttribute("aria-label", "Close search");
+    this.searchBtn.title = "Close search";
+    this.searchInput.focus();
+  }
+
+  closeSearch() {
+    const hadQuery = this.searchInput.value !== "";
+    this.searchInput.value = "";
+    this.headerSearch.hidden = true;
+    this.headerEl.classList.remove("is-searching");
+    this.searchBtn.setAttribute("aria-expanded", "false");
+    this.searchBtn.setAttribute("aria-label", "Search");
+    this.searchBtn.title = "Search";
+    if (hadQuery) this.applySearch();
+  }
+
+  // Search only makes sense on the library and video views.
+  setSearchAvailable(available) {
+    this.closeSearch();
+    this.searchBtn.hidden = !available;
+  }
+
+  applySearch() {
+    const target = this.getSearchTarget();
+    if (!target || target.items.length === 0) return;
+
+    const query = this.searchInput.value.trim().toLowerCase();
+    let visibleCount = 0;
+    target.items.forEach((item) => {
+      const matches = !query || (item.dataset.search || "").includes(query);
+      item.hidden = !matches;
+      if (matches) visibleCount++;
+    });
+
+    if (visibleCount === 0) {
+      target.emptyEl.textContent = `No ${target.noun} match "${this.searchInput.value.trim()}"`;
+      target.emptyEl.style.display = "block";
+    } else {
+      target.emptyEl.style.display = "none";
+    }
+  }
+
   showYouTubeVideoView() {
     // Show video player view
     if (this.videoPlayerView) {
@@ -1283,6 +1485,8 @@ class YouTubeBookmarkerPopup {
         ? "none"
         : "flex";
     }
+
+    this.setSearchAvailable(true);
   }
 
   showBookmarkForm() {
@@ -1295,6 +1499,7 @@ class YouTubeBookmarkerPopup {
     if (this.bookmarkFormSection) {
       this.bookmarkFormSection.style.display = "flex";
     }
+    this.setSearchAvailable(false);
 
     // Update current time in form
     if (this.startTimeInput && this.currentTime !== undefined) {
@@ -1312,6 +1517,7 @@ class YouTubeBookmarkerPopup {
     if (this.videoPlayerView) {
       this.videoPlayerView.style.display = "flex";
     }
+    this.setSearchAvailable(true);
 
     // Clear form
     if (this.endTimeInput) this.endTimeInput.value = "";
@@ -1329,6 +1535,7 @@ class YouTubeBookmarkerPopup {
     if (this.bookmarkFormSection) {
       this.bookmarkFormSection.style.display = "none";
     }
+    this.setSearchAvailable(true);
   }
 
   async loadVideoHistory() {
@@ -1363,14 +1570,25 @@ class YouTubeBookmarkerPopup {
           (a, b) => new Date(b.createdAt) - new Date(a.createdAt),
         )[0];
 
+        const title = mostRecentBookmark.videoTitle || "Unknown Video";
+        const tags = (allVideoTags[videoId] || [])
+          .map((tagId) => allTags[tagId])
+          .filter((tag) => tag !== undefined);
+
         videoMap.set(videoId, {
           videoId,
-          title: mostRecentBookmark.videoTitle || "Unknown Video",
+          title,
           bookmarkCount: bookmarks.length,
           lastBookmarked: mostRecentBookmark.createdAt,
-          tags: (allVideoTags[videoId] || [])
-            .map((tagId) => allTags[tagId])
-            .filter((tag) => tag !== undefined),
+          tags,
+          // Library search matches the title, tag names and any bookmark's notes
+          searchText: [
+            title,
+            ...tags.map((tag) => tag.name),
+            ...bookmarks.map((b) => b.notes || ""),
+          ]
+            .join(" ")
+            .toLowerCase(),
         });
       }
     });
@@ -1417,6 +1635,9 @@ class YouTubeBookmarkerPopup {
       const videoEl = this.createVideoHistoryElement(video);
       historyList.appendChild(videoEl);
     });
+
+    // Keep an open search applied after the list re-renders
+    this.applySearch();
   }
 
   async showTagFilterDropdown() {
@@ -1692,7 +1913,11 @@ class YouTubeBookmarkerPopup {
         const tagId = btn.dataset.tagId;
         const tag = tags[tagId];
 
-        if (confirm(`Delete tag "${tag.name}"? It will be removed from all videos.`)) {
+        const confirmed = await this.showConfirmModal({
+          title: "Delete tag",
+          message: `Delete "${tag.name}"? It will be removed from all videos.`,
+        });
+        if (confirmed) {
           try {
             await this.tagStorage.deleteTag(tagId);
 
@@ -1831,6 +2056,7 @@ class YouTubeBookmarkerPopup {
   createVideoHistoryElement(video) {
     const div = document.createElement("div");
     div.className = "video-history-item";
+    div.dataset.search = video.searchText || video.title.toLowerCase();
 
     const thumbnailUrl = `https://img.youtube.com/vi/${video.videoId}/mqdefault.jpg`;
 
@@ -1908,6 +2134,13 @@ class YouTubeBookmarkerPopup {
     menu.className = "video-menu";
 
     menu.innerHTML = `
+      <button class="menu-item" data-action="open-library">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+          <path d="M9 4v16"></path>
+        </svg>
+        Open in Full Library
+      </button>
       <button class="menu-item" data-action="edit-tags">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
@@ -1932,6 +2165,13 @@ class YouTubeBookmarkerPopup {
     document.body.appendChild(menu);
 
     // Handle menu actions
+    menu
+      .querySelector('[data-action="open-library"]')
+      .addEventListener("click", () => {
+        menu.remove();
+        this.openLibraryPage(video.videoId);
+      });
+
     menu
       .querySelector('[data-action="edit-tags"]')
       .addEventListener("click", async () => {
@@ -2062,6 +2302,30 @@ class YouTubeBookmarkerPopup {
     } catch (error) {
       console.error("Error viewing video bookmarks:", error);
       this.showError("Failed to open video");
+    }
+  }
+
+  // Opens library/library.html in a tab, reusing an open library tab if
+  // there is one. Pass a videoId to open the page on that video.
+  async openLibraryPage(videoId = null) {
+    const baseUrl = chrome.runtime.getURL("library/library.html");
+    const url = videoId
+      ? `${baseUrl}?v=${encodeURIComponent(videoId)}`
+      : baseUrl;
+
+    try {
+      const tabs = await chrome.tabs.query({});
+      const existing = tabs.find((tab) => tab.url && tab.url.startsWith(baseUrl));
+      if (existing) {
+        await chrome.tabs.update(existing.id, videoId ? { active: true, url } : { active: true });
+        await chrome.windows.update(existing.windowId, { focused: true });
+      } else {
+        await chrome.tabs.create({ url });
+      }
+      window.close();
+    } catch (error) {
+      console.error("Error opening library page:", error);
+      this.showError("Could not open the library page");
     }
   }
 
@@ -2452,6 +2716,7 @@ class YouTubeBookmarkerPopup {
     if (this.settingsView) {
       this.settingsView.style.display = "flex";
     }
+    this.setSearchAvailable(false);
   }
 
   hideSettingsView() {
@@ -2459,6 +2724,7 @@ class YouTubeBookmarkerPopup {
     if (this.settingsView) {
       this.settingsView.style.display = "none";
     }
+    this.setSearchAvailable(this.previousView !== "form");
 
     // Return to previous view
     if (this.previousView === "video" && this.videoPlayerView) {

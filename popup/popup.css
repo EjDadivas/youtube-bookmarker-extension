@@ -145,6 +145,71 @@ body {
   gap: 4px;
 }
 
+/* Elements toggled with the hidden attribute must stay hidden even when
+   their class sets a display value (e.g. .video-history-item is flex). */
+[hidden] {
+  display: none !important;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Header search (replaces the title while open) */
+.header-search {
+  flex: 1;
+  min-width: 0;
+  margin-right: 8px;
+}
+
+.header-search input {
+  width: 100%;
+  height: 36px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface-container);
+  color: var(--on-surface);
+  font-family: inherit;
+  font-size: 14px;
+}
+
+.header-search input::placeholder {
+  color: var(--on-surface-variant);
+}
+
+/* The header's close button already clears and closes search */
+.header-search input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.header-search input:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+#header.is-searching .header-title {
+  display: none;
+}
+
+#search-btn .icon-close,
+#header.is-searching #search-btn .icon-search {
+  display: none;
+}
+
+#header.is-searching #search-btn .icon-close {
+  display: block;
+}
+
 .header-icon-btn {
   background: transparent;
   border: none;
@@ -378,17 +443,23 @@ body {
   display: inline-flex;
   align-items: center;
   padding: 4px 8px;
+  border: none;
   background: var(--surface-container-high);
   color: var(--on-surface-variant);
+  font-family: inherit;
   font-size: 12px;
   font-weight: 700;
+  line-height: inherit;
   border-radius: 4px;
   letter-spacing: -0.2px;
+  cursor: pointer;
 }
 
+/* Solid red with white text: 4.8:1 in both themes (the old red-on-pink
+   badge was ~2.9:1 in dark mode). */
 .bookmark-item.active .bookmark-time-badge {
-  background: var(--primary-fixed);
-  color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .bookmark-actions {
@@ -399,7 +470,7 @@ body {
 .bookmark-action-btn {
   background: transparent;
   border: none;
-  padding: 4px;
+  padding: 8px;
   cursor: pointer;
   color: var(--on-surface-variant);
   border-radius: 4px;
@@ -420,6 +491,10 @@ body {
   color: var(--on-surface);
   line-height: 1.4;
   margin-bottom: 6px;
+}
+
+.bookmark-title:last-child {
+  margin-bottom: 0;
 }
 
 .bookmark-notes {
@@ -519,7 +594,7 @@ body {
 .time-input-wrapper input:focus {
   outline: none;
   background: var(--surface-container-lowest);
-  box-shadow: 0 0 0 2px rgba(188, 1, 0, 0.15);
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .time-input-wrapper input::placeholder {
@@ -579,7 +654,7 @@ body {
 .notes-field textarea:focus {
   outline: none;
   background: var(--surface-container-lowest);
-  box-shadow: 0 0 0 2px rgba(188, 1, 0, 0.15);
+  box-shadow: 0 0 0 2px var(--primary);
 }
 
 .notes-field textarea::placeholder {
@@ -732,6 +807,58 @@ body {
   font-weight: 700;
   color: var(--on-surface);
   margin: 0;
+}
+
+/* "Open full library" card: opens library/library.html in a tab.
+   White on #dd2726 is 4.8:1 in both themes. */
+.open-library-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin-bottom: 14px;
+  padding: 12px 14px;
+  border: none;
+  border-radius: 14px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.open-library-card:hover {
+  background: #c41f1e;
+}
+
+.open-library-icon {
+  width: 36px;
+  height: 36px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.open-library-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.open-library-title {
+  font-family: "Manrope", sans-serif;
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.open-library-subtitle {
+  font-size: 12px;
+  font-weight: 500;
 }
 
 .collection-count {
@@ -1522,6 +1649,7 @@ body {
 
 /* Delete video button in video detail view */
 .btn-delete-current-video {
+  margin-left: 8px; /* keep the destructive action apart from tag/play */
   display: flex;
   align-items: center;
   justify-content: center;
