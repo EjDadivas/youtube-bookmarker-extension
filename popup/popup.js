@@ -4,7 +4,15 @@
 function escapeHtml(text) {
   const div = document.createElement('div');
   div.textContent = text;
-  return div.innerHTML;
+  return div.innerHTML.replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+}
+
+// Only allow #rrggbb colors in style attributes / storage
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+function safeColor(color) {
+  return typeof color === "string" && HEX_COLOR_RE.test(color)
+    ? color
+    : "#06b6d4";
 }
 
 // Settings defaults and color definitions
@@ -37,26 +45,12 @@ const COLOR_MAP = {
     bgHover: "rgba(34, 197, 94, 0.7)",
     textOnColor: "#000000",
   },
-  purple: {
-    primary: "#a855f7",
-    hover: "#9333ea",
-    bg: "rgba(168, 85, 247, 0.5)",
-    bgHover: "rgba(168, 85, 247, 0.7)",
-    textOnColor: "#ffffff",
-  },
-  pink: {
-    primary: "#ec4899",
-    hover: "#db2777",
-    bg: "rgba(236, 72, 153, 0.5)",
-    bgHover: "rgba(236, 72, 153, 0.7)",
-    textOnColor: "#ffffff",
-  },
-  orange: {
-    primary: "#f97316",
-    hover: "#ea580c",
-    bg: "rgba(249, 115, 22, 0.5)",
-    bgHover: "rgba(249, 115, 22, 0.7)",
-    textOnColor: "#000000",
+  white: {
+    primary: "#ffffff",
+    hover: "#e5e5e5",
+    bg: "rgba(255, 255, 255, 0.5)",
+    bgHover: "rgba(255, 255, 255, 0.7)",
+    textOnColor: "#1c3447",
   },
 };
 
@@ -196,7 +190,7 @@ class TagStorage {
     const tag = {
       id,
       name: name.trim(),
-      color,
+      color: safeColor(color),
       createdAt: new Date().toISOString(),
     };
 
@@ -223,6 +217,9 @@ class TagStorage {
       }
     }
 
+    if (updates.color !== undefined) {
+      updates = { ...updates, color: safeColor(updates.color) };
+    }
     tags[tagId] = { ...tags[tagId], ...updates };
     await chrome.storage.local.set({ [this.tagsKey]: tags });
     return tags[tagId];
@@ -632,8 +629,8 @@ class YouTubeBookmarkerPopup {
         currentWindow: true,
       });
 
-      this.isOnYouTubeVideo =
-        tab && tab.url && tab.url.includes("youtube.com/watch");
+      // tab.url is undefined for non-YouTube sites (no "tabs" permission)
+      this.isOnYouTubeVideo = !!this.getVideoIdFromUrl(tab && tab.url);
 
       if (this.isOnYouTubeVideo) {
         // We're on a YouTube video page - show video-specific view
@@ -649,16 +646,50 @@ class YouTubeBookmarkerPopup {
     }
   }
 
+  // Returns the video id of a youtube.com/watch URL, or null
+  getVideoIdFromUrl(url) {
+    if (!url) return null;
+    try {
+      const u = new URL(url);
+      if (!/(^|\.)youtube\.com$/.test(u.hostname) || u.pathname !== "/watch") {
+        return null;
+      }
+      return u.searchParams.get("v") || null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // Set currentVideoId and a safe videoTitle together: stored bookmarks,
+  // then the tab title (minus " - YouTube"), then "Unknown Video".
+  async setCurrentVideo(videoId, tabTitle) {
+    this.currentVideoId = videoId;
+    let title = null;
+    try {
+      const stored = await this.bookmarkStorage.getBookmarksForVideo(videoId);
+      title = (stored.find((b) => b.videoTitle) || {}).videoTitle || null;
+    } catch (e) {
+      // fall through to the tab title
+    }
+    if (!title && tabTitle) {
+      title = tabTitle.replace(/ - YouTube$/, "").trim() || null;
+    }
+    this.videoTitle = title || "Unknown Video";
+  }
+
   async loadCurrentVideoInfo(tab) {
     try {
       // Extract video ID from URL
-      const urlParams = new URLSearchParams(tab.url.split("?")[1]);
-      this.currentVideoId = urlParams.get("v");
+      const videoId = this.getVideoIdFromUrl(tab.url);
+      this.editingBookmarkId = null;
 
-      if (!this.currentVideoId) {
+      if (!videoId) {
         this.showError("Unable to extract video ID from URL");
+        this.showHistoryView();
+        await this.loadVideoHistory();
         return;
       }
+      await this.setCurrentVideo(videoId, tab.title);
 
       // Set thumbnail immediately
       const thumbnailUrl = `https://img.youtube.com/vi/${this.currentVideoId}/mqdefault.jpg`;
@@ -670,18 +701,33 @@ class YouTubeBookmarkerPopup {
       }
 
       // Try to get video info with retries (content script may not be ready yet)
-      await this.getVideoInfoWithRetry(tab.id, 10, 1000);
+      let reached = false;
+      try {
+        reached = await this.getVideoInfoWithRetry(tab.id, 10, 1000);
+      } catch (error) {
+        console.error("Error loading video info:", error);
+      }
 
       // Show the video-specific sections
       this.showYouTubeVideoView();
 
-      // Start real-time time updates
-      this.startRealTimeUpdates(tab.id);
+      if (reached) {
+        // Start real-time time updates
+        this.startRealTimeUpdates(tab.id);
+      } else {
+        // Content script unreachable: show stored bookmarks with a hint
+        this.updateVideoDisplay();
+        this.loadBookmarks();
+        this.loadVideoTags();
+        if (this.createBookmarkBtn) {
+          this.createBookmarkBtn.style.display = "none";
+        }
+        this.showError("Reload the YouTube tab to add bookmarks.");
+      }
     } catch (error) {
       console.error("Error loading video info:", error);
-      this.showError(
-        "Error loading video information. Try refreshing the page.",
-      );
+      this.showError("Reload the YouTube tab to add bookmarks.");
+      this.showYouTubeVideoView();
     }
   }
 
@@ -690,11 +736,6 @@ class YouTubeBookmarkerPopup {
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
       try {
-        // Update loading message to show progress
-        if (this.videoTitleEl) {
-          this.videoTitleEl.textContent = `Loading video info... (attempt ${attempt}/${maxRetries})`;
-        }
-
         // Add timeout to prevent hanging
         const response = await this.sendMessageWithTimeout(
           tabId,
@@ -709,27 +750,23 @@ class YouTubeBookmarkerPopup {
           }
           this.showError(response.error + ", then reopen this popup.");
           this.loadBookmarks();
-          return;
+          return true;
         }
 
-        if (response && response.ready && response.title) {
-          // Content script is ready and has video info
-          this.videoTitle = response.title;
+        if (response && response.ready) {
+          // Content script is ready; keep existing title if none verified
+          if (response.title) this.videoTitle = response.title;
           this.currentTime = response.currentTime || 0;
 
           this.updateVideoDisplay();
           this.loadBookmarks();
           this.loadVideoTags();
-          return; // Success, exit retry loop
+          return true; // Success, exit retry loop
         } else if (response && !response.ready) {
           // Content script responded but not ready yet
           if (attempt < maxRetries) {
             await new Promise((resolve) => setTimeout(resolve, delay));
             continue;
-          } else {
-            this.showError(
-              "YouTube page is still loading. Please try again in a moment.",
-            );
           }
         } else if (response && response.error) {
           // Content script returned an error
@@ -774,9 +811,7 @@ class YouTubeBookmarkerPopup {
     }
 
     // If we get here, all retries failed
-    this.showError(
-      "Unable to load video information. The YouTube page may still be loading.",
-    );
+    return false;
   }
 
   async sendMessageWithTimeout(tabId, message, timeout = 2000) {
@@ -931,6 +966,27 @@ class YouTubeBookmarkerPopup {
     this.setLoading(true);
 
     try {
+      if (this.editingBookmarkId != null) {
+        // Edit: update the existing bookmark in place by id (no 1s merge)
+        const editingId = String(this.editingBookmarkId);
+        const allBookmarks = await this.bookmarkStorage.getAllBookmarks();
+        const list = allBookmarks[this.currentVideoId];
+        const existing = Array.isArray(list)
+          ? list.find((b) => String(b.id) === editingId)
+          : null;
+        if (!existing) {
+          this.editingBookmarkId = null;
+          this.showError("This bookmark no longer exists.");
+          return;
+        }
+        existing.startTime = startTime;
+        existing.endTime = endTime;
+        existing.notes = notes;
+        list.sort((a, b) => a.startTime - b.startTime);
+        await chrome.storage.local.set({
+          [this.bookmarkStorage.storageKey]: allBookmarks,
+        });
+      } else {
       const bookmark = {
         id: Date.now().toString(),
         videoId: this.currentVideoId,
@@ -938,11 +994,14 @@ class YouTubeBookmarkerPopup {
         endTime: endTime,
         notes: notes,
         createdAt: new Date().toISOString(),
-        videoTitle: this.videoTitle,
+        videoTitle: this.videoTitle || "Unknown Video",
       };
 
       // Save bookmark using storage utility
       await this.saveBookmark(bookmark);
+      }
+
+      this.editingBookmarkId = null;
 
       // Clear form
       this.notesInput.value = "";
@@ -1003,7 +1062,7 @@ class YouTubeBookmarkerPopup {
     this.videoHeaderTags.innerHTML = tags
       .map(
         (tag) =>
-          `<span class="video-tag-pill" style="background-color: ${escapeHtml(tag.color)}">${escapeHtml(tag.name)}</span>`
+          `<span class="video-tag-pill" style="background-color: ${safeColor(tag.color)}">${escapeHtml(tag.name)}</span>`
       )
       .join("");
   }
@@ -1238,6 +1297,7 @@ class YouTubeBookmarkerPopup {
   editBookmark(bookmark) {
     // Show form and populate with bookmark data
     this.showBookmarkForm();
+    this.editingBookmarkId = bookmark.id; // after showBookmarkForm, which clears it
 
     this.startTimeInput.value = this.formatTime(bookmark.startTime);
     if (bookmark.endTime) {
@@ -1251,6 +1311,11 @@ class YouTubeBookmarkerPopup {
   // Resolves true when the user confirms.
   showConfirmModal({ title, message, confirmLabel = "Delete" }) {
     return new Promise((resolve) => {
+      // Only one confirm modal at a time (e.g. double-clicked delete button)
+      if (document.getElementById("confirm-modal-title")) {
+        resolve(false);
+        return;
+      }
       const overlay = document.createElement("div");
       overlay.className = "modal-overlay";
       overlay.innerHTML = `
@@ -1324,6 +1389,7 @@ class YouTubeBookmarkerPopup {
 
   // Utility methods
   formatTime(seconds) {
+    if (!Number.isFinite(seconds) || seconds < 0) seconds = 0;
     const hours = Math.floor(seconds / 3600);
     const minutes = Math.floor((seconds % 3600) / 60);
     const secs = Math.floor(seconds % 60);
@@ -1468,6 +1534,7 @@ class YouTubeBookmarkerPopup {
   }
 
   showYouTubeVideoView() {
+    this.editingBookmarkId = null;
     // Show video player view
     if (this.videoPlayerView) {
       this.videoPlayerView.style.display = "flex";
@@ -1490,6 +1557,7 @@ class YouTubeBookmarkerPopup {
   }
 
   showBookmarkForm() {
+    this.editingBookmarkId = null;
     // Hide video player view
     if (this.videoPlayerView) {
       this.videoPlayerView.style.display = "none";
@@ -1508,6 +1576,7 @@ class YouTubeBookmarkerPopup {
   }
 
   hideBookmarkForm() {
+    this.editingBookmarkId = null;
     // Hide form view
     if (this.bookmarkFormSection) {
       this.bookmarkFormSection.style.display = "none";
@@ -1525,6 +1594,7 @@ class YouTubeBookmarkerPopup {
   }
 
   showHistoryView() {
+    this.editingBookmarkId = null;
     // Show history view
     document.getElementById("history-view").style.display = "block";
 
@@ -1687,7 +1757,7 @@ class YouTubeBookmarkerPopup {
         const isSelected = this.currentTagFilter === tag.id;
         dropdownHTML += `
           <button class="tag-filter-option${isSelected ? " selected" : ""}" data-filter="${escapeHtml(tag.id)}">
-            <span class="tag-filter-color-dot" style="background-color: ${escapeHtml(tag.color)}"></span>
+            <span class="tag-filter-color-dot" style="background-color: ${safeColor(tag.color)}"></span>
             ${escapeHtml(tag.name)}
           </button>
         `;
@@ -1789,7 +1859,7 @@ class YouTubeBookmarkerPopup {
             .map(
               (tag) => `
             <div class="tag-management-item" data-tag-id="${escapeHtml(tag.id)}">
-              <span class="tag-management-color" style="background-color: ${escapeHtml(tag.color)}"></span>
+              <span class="tag-management-color" style="background-color: ${safeColor(tag.color)}"></span>
               <span class="tag-management-name">${escapeHtml(tag.name)}</span>
               <div class="tag-management-actions">
                 <button class="tag-action-btn tag-edit-btn" data-tag-id="${escapeHtml(tag.id)}" title="Edit">
@@ -2063,7 +2133,7 @@ class YouTubeBookmarkerPopup {
     // Generate tag pills HTML
     const tagPillsHTML = video.tags && video.tags.length > 0
       ? `<div class="video-tags">
-          ${video.tags.map((tag) => `<span class="video-tag-pill" style="background-color: ${escapeHtml(tag.color)}">${escapeHtml(tag.name)}</span>`).join("")}
+          ${video.tags.map((tag) => `<span class="video-tag-pill" style="background-color: ${safeColor(tag.color)}">${escapeHtml(tag.name)}</span>`).join("")}
         </div>`
       : "";
 
@@ -2220,13 +2290,13 @@ class YouTubeBookmarkerPopup {
               (tag) => `
             <label class="video-tag-checkbox">
               <input type="checkbox" value="${escapeHtml(tag.id)}" ${videoTagIds.includes(tag.id) ? "checked" : ""} />
-              <span class="video-tag-checkbox-color" style="background-color: ${escapeHtml(tag.color)}"></span>
+              <span class="video-tag-checkbox-color" style="background-color: ${safeColor(tag.color)}"></span>
               <span class="video-tag-checkbox-name">${escapeHtml(tag.name)}</span>
             </label>
           `
             )
             .join("")
-        : '<div class="video-tag-editor-empty">No tags available. Create tags first in "Manage Tags".</div>';
+        : '<div class="video-tag-editor-empty">No tags yet. Create one above.</div>';
 
     const modalHtml = `
       <div class="modal-overlay" id="video-tag-editor-modal">
@@ -2236,6 +2306,12 @@ class YouTubeBookmarkerPopup {
             <p class="video-tag-editor-title">${escapeHtml(videoTitle)}</p>
           </div>
           <div class="modal-body">
+            <div class="tag-create-input-row video-tag-create-row">
+              <input type="text" id="video-tag-new-name" placeholder="New tag name" maxlength="30" />
+              <button class="btn-create-tag" id="video-tag-create-btn" type="button" aria-label="Add tag" title="Add tag">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              </button>
+            </div>
             <div class="video-tag-editor-list">
               ${tagCheckboxes}
             </div>
@@ -2253,6 +2329,60 @@ class YouTubeBookmarkerPopup {
     const modal = document.getElementById("video-tag-editor-modal");
     const cancelBtn = document.getElementById("video-tag-cancel-btn");
     const saveBtn = document.getElementById("video-tag-save-btn");
+    const newTagInput = document.getElementById("video-tag-new-name");
+    const createTagBtn = document.getElementById("video-tag-create-btn");
+    const tagListEl = modal.querySelector(".video-tag-editor-list");
+
+    // Inline tag creation (tag is assigned to the video only on Save)
+    const createInlineTag = async () => {
+      const name = newTagInput.value.trim();
+      if (!name) {
+        this.showError("Please enter a tag name");
+        return;
+      }
+      try {
+        const existing = Object.values(await this.tagStorage.getAllTags());
+        const palette = Object.values(TAG_COLORS);
+        const used = new Set(existing.map((t) => t.color));
+        const color =
+          palette.find((c) => !used.has(c)) ||
+          palette[existing.length % palette.length];
+
+        const tag = await this.tagStorage.createTag(name, color);
+        newTagInput.value = "";
+
+        const emptyEl = tagListEl.querySelector(".video-tag-editor-empty");
+        if (emptyEl) emptyEl.remove();
+
+        const label = document.createElement("label");
+        label.className = "video-tag-checkbox";
+        label.innerHTML = `
+              <input type="checkbox" value="${escapeHtml(tag.id)}" checked />
+              <span class="video-tag-checkbox-color" style="background-color: ${safeColor(tag.color)}"></span>
+              <span class="video-tag-checkbox-name">${escapeHtml(tag.name)}</span>
+            `;
+        const next = Array.from(
+          tagListEl.querySelectorAll(".video-tag-checkbox")
+        ).find(
+          (el) =>
+            el.querySelector(".video-tag-checkbox-name").textContent
+              .localeCompare(tag.name) > 0
+        );
+        tagListEl.insertBefore(label, next || null);
+
+        this.showSuccess("Tag created!");
+      } catch (error) {
+        this.showError(error.message);
+      }
+    };
+    createTagBtn.addEventListener("click", createInlineTag);
+    newTagInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        createInlineTag();
+      }
+    });
+    if (tagList.length === 0) newTagInput.focus();
 
     // Save tags
     saveBtn.addEventListener("click", async () => {
@@ -2314,11 +2444,20 @@ class YouTubeBookmarkerPopup {
       : baseUrl;
 
     try {
-      const tabs = await chrome.tabs.query({});
-      const existing = tabs.find((tab) => tab.url && tab.url.startsWith(baseUrl));
+      // getContexts needs no "tabs" permission (unlike tabs.query + tab.url)
+      const contexts = await chrome.runtime.getContexts({
+        contextTypes: ["TAB"],
+      });
+      const existing = contexts.find(
+        (c) => c.documentUrl && c.documentUrl.startsWith(baseUrl) && c.tabId >= 0,
+      );
       if (existing) {
-        await chrome.tabs.update(existing.id, videoId ? { active: true, url } : { active: true });
-        await chrome.windows.update(existing.windowId, { focused: true });
+        const updated = await chrome.tabs.update(
+          existing.tabId,
+          videoId ? { active: true, url } : { active: true },
+        );
+        const windowId = updated ? updated.windowId : existing.windowId;
+        await chrome.windows.update(windowId, { focused: true });
       } else {
         await chrome.tabs.create({ url });
       }
@@ -2358,7 +2497,8 @@ class YouTubeBookmarkerPopup {
 
     // Temporarily set currentVideoId to load bookmarks
     const previousVideoId = this.currentVideoId;
-    this.currentVideoId = video.videoId;
+    await this.setCurrentVideo(video.videoId, video.title);
+    this.editingBookmarkId = null;
 
     // Load bookmarks and tags for this video
     await this.loadBookmarks();
@@ -2603,6 +2743,7 @@ class YouTubeBookmarkerPopup {
       const result = await chrome.storage.local.get(["settings"]);
       if (result.settings) {
         this.settings = { ...DEFAULT_SETTINGS, ...result.settings };
+        if (!COLOR_MAP[this.settings.markerColor]) this.settings.markerColor = "yellow";
       }
       this.applySettingsToUI();
     } catch (error) {
@@ -2732,14 +2873,10 @@ class YouTubeBookmarkerPopup {
     } else if (this.previousView === "form" && this.bookmarkFormSection) {
       this.bookmarkFormSection.style.display = "flex";
     } else {
-      // Default to history view or video view based on current page
-      if (this.isOnYouTubeVideo && this.videoPlayerView) {
-        this.videoPlayerView.style.display = "flex";
-      } else {
-        const historyView = document.getElementById("history-view");
-        if (historyView) {
-          historyView.style.display = "block";
-        }
+      // Settings was opened from the library: go back to the library
+      const historyView = document.getElementById("history-view");
+      if (historyView) {
+        historyView.style.display = "block";
       }
     }
   }
@@ -2862,6 +2999,57 @@ class YouTubeBookmarkerPopup {
         }
       }
     }
+
+    // Tags and videoTags are optional (v1.1+): drop invalid entries and
+    // count them so the user can be told. Mutates `data`.
+    let skipped = 0;
+    if (data.tags !== undefined) {
+      const clean = {};
+      const raw =
+        data.tags && typeof data.tags === "object" && !Array.isArray(data.tags)
+          ? Object.values(data.tags)
+          : [];
+      if (raw.length === 0 && data.tags && Object.keys(data.tags).length) {
+        skipped += Object.keys(data.tags).length;
+      }
+      for (const tag of raw) {
+        if (
+          tag &&
+          typeof tag === "object" &&
+          typeof tag.id === "string" &&
+          tag.id &&
+          typeof tag.name === "string" &&
+          tag.name.trim() &&
+          typeof tag.color === "string" &&
+          HEX_COLOR_RE.test(tag.color)
+        ) {
+          clean[tag.id] = tag;
+        } else {
+          skipped++;
+        }
+      }
+      data.tags = clean;
+    }
+    if (data.videoTags !== undefined) {
+      const clean = {};
+      const entries =
+        data.videoTags &&
+        typeof data.videoTags === "object" &&
+        !Array.isArray(data.videoTags)
+          ? Object.entries(data.videoTags)
+          : [];
+      for (const [videoId, ids] of entries) {
+        if (Array.isArray(ids)) {
+          const valid = ids.filter((id) => typeof id === "string" && id);
+          skipped += ids.length - valid.length;
+          clean[videoId] = valid;
+        } else {
+          skipped++;
+        }
+      }
+      data.videoTags = clean;
+    }
+    data._skipped = skipped;
 
     return null; // No error
   }
@@ -3026,46 +3214,56 @@ class YouTubeBookmarkerPopup {
 
   async performImport(importData, mode) {
     try {
+      // Build the final state in memory, then write it in one call
+      const payload = {};
+      const hasTags = !!importData.tags;
+      const hasVideoTags = !!importData.videoTags;
+
       if (mode === "replace") {
-        // Replace all bookmarks
-        await chrome.storage.local.set({ bookmarks: importData.bookmarks });
-
-        // Replace tags if present (v1.1+)
-        if (importData.tags) {
-          await chrome.storage.local.set({ tags: importData.tags });
+        payload.bookmarks = importData.bookmarks;
+        if (hasTags) payload.tags = importData.tags;
+        if (hasVideoTags) {
+          const tagIds = hasTags ? importData.tags : await this.tagStorage.getAllTags();
+          payload.videoTags = this.mergeVideoTags({}, importData.videoTags, (id) =>
+            tagIds[id] ? id : null,
+          );
         }
-        if (importData.videoTags) {
-          await chrome.storage.local.set({ videoTags: importData.videoTags });
-        }
-
-        this.showSuccess("Data replaced successfully!");
       } else if (mode === "merge") {
-        // Merge bookmarks
         const currentBookmarks = await this.bookmarkStorage.getAllBookmarks();
-        const mergedBookmarks = this.mergeBookmarks(
+        payload.bookmarks = this.mergeBookmarks(
           currentBookmarks,
           importData.bookmarks,
         );
-        await chrome.storage.local.set({ bookmarks: mergedBookmarks });
 
-        // Merge tags if present (v1.1+)
-        if (importData.tags) {
-          const currentTags = await this.tagStorage.getAllTags();
-          const mergedTags = this.mergeTags(currentTags, importData.tags);
-          await chrome.storage.local.set({ tags: mergedTags });
-        }
+        const currentTags = await this.tagStorage.getAllTags();
+        const { tags: mergedTags, idMap } = this.mergeTags(
+          currentTags,
+          importData.tags || {},
+        );
+        payload.tags = mergedTags;
 
-        if (importData.videoTags) {
+        if (hasVideoTags) {
           const currentVideoTags = await this.tagStorage.getAllVideoTags();
-          const mergedVideoTags = this.mergeVideoTags(
+          payload.videoTags = this.mergeVideoTags(
             currentVideoTags,
-            importData.videoTags
+            importData.videoTags,
+            (id) => idMap.get(id) || null,
           );
-          await chrome.storage.local.set({ videoTags: mergedVideoTags });
         }
-
-        this.showSuccess("Data merged successfully!");
+      } else {
+        return;
       }
+
+      await chrome.storage.local.set(payload);
+
+      const skipped = importData._skipped
+        ? ` (${importData._skipped} invalid tag entries skipped)`
+        : "";
+      this.showSuccess(
+        (mode === "replace"
+          ? "Data replaced successfully!"
+          : "Data merged successfully!") + skipped,
+      );
 
       // Reset tag filter to "all" to show all imported data
       this.currentTagFilter = "all";
@@ -3083,39 +3281,44 @@ class YouTubeBookmarkerPopup {
     }
   }
 
+  // Returns the merged tags plus a map of imported tag id -> resolved tag id
+  // (same-name tags, case-insensitive, resolve to the existing tag).
   mergeTags(currentTags, importedTags) {
     const merged = { ...currentTags };
+    const idMap = new Map();
+    for (const id of Object.keys(currentTags)) idMap.set(id, id);
 
     for (const [tagId, tag] of Object.entries(importedTags)) {
-      // Check if tag with same name already exists
       const existingTag = Object.values(merged).find(
-        (t) => t.name.toLowerCase() === tag.name.toLowerCase()
+        (t) => t.name.toLowerCase() === tag.name.toLowerCase(),
       );
 
-      if (!existingTag) {
-        // New tag - add it
-        merged[tagId] = tag;
+      if (existingTag) {
+        idMap.set(tagId, existingTag.id);
+      } else {
+        // Avoid clobbering a different tag that has the same id
+        const id = merged[tagId] ? `${tagId}_${Date.now()}` : tagId;
+        merged[id] = { ...tag, id };
+        idMap.set(tagId, id);
       }
-      // If tag with same name exists, skip (don't overwrite)
     }
 
-    return merged;
+    return { tags: merged, idMap };
   }
 
-  mergeVideoTags(currentVideoTags, importedVideoTags) {
-    const merged = { ...currentVideoTags };
+  // resolveId maps an incoming tag id to a stored tag id (or null to drop it)
+  mergeVideoTags(currentVideoTags, importedVideoTags, resolveId) {
+    const merged = {};
+    for (const [videoId, ids] of Object.entries(currentVideoTags)) {
+      merged[videoId] = [...ids];
+    }
 
     for (const [videoId, tagIds] of Object.entries(importedVideoTags)) {
-      if (!merged[videoId]) {
-        // New video - add all tags
-        merged[videoId] = [...tagIds];
-      } else {
-        // Existing video - merge unique tags
-        for (const tagId of tagIds) {
-          if (!merged[videoId].includes(tagId)) {
-            merged[videoId].push(tagId);
-          }
-        }
+      const resolved = tagIds.map(resolveId).filter(Boolean);
+      if (resolved.length === 0) continue;
+      const list = merged[videoId] || (merged[videoId] = []);
+      for (const tagId of resolved) {
+        if (!list.includes(tagId)) list.push(tagId);
       }
     }
 

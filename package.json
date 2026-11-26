@@ -1,12 +1,12 @@
 {
   "name": "youtube-bookmarker-extension",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Chrome extension for bookmarking YouTube video timestamps with notes",
   "main": "manifest.json",
   "scripts": {
     "clean": "rm -rf dist youtube-bookmarker.zip",
-    "prebuild": "mkdir -p dist/popup dist/content dist/background dist/utils dist/library dist/icons",
-    "build:js": "esbuild popup/popup.js --minify --outfile=dist/popup/popup.js && esbuild content/content-script.js --minify --outfile=dist/content/content-script.js && esbuild background/background.js --minify --outfile=dist/background/background.js && esbuild utils/storage.js --minify --outfile=dist/utils/storage.js && esbuild library/library.js --minify --outfile=dist/library/library.js",
+    "prebuild": "mkdir -p dist/popup dist/content dist/library dist/icons",
+    "build:js": "esbuild popup/popup.js --minify --outfile=dist/popup/popup.js && esbuild content/content-script.js --minify --outfile=dist/content/content-script.js && esbuild library/library.js --minify --outfile=dist/library/library.js",
     "build:css": "esbuild popup/popup.css --minify --outfile=dist/popup/popup.css && esbuild content/content-script.css --minify --outfile=dist/content/content-script.css && esbuild library/library.css --minify --outfile=dist/library/library.css",
     "build:copy": "cp manifest.json dist/ && cp popup/popup.html dist/popup/ && cp library/library.html dist/library/ && cp icons/icon16.png icons/icon48.png icons/icon128.png dist/icons/",
     "build": "npm run clean && npm run prebuild && npm run build:js && npm run build:css && npm run build:copy",

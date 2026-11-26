@@ -29,6 +29,8 @@ const state = {
   videoId: null,
   bookmarkId: null,
   editing: false,
+  editingId: null,
+  editingVideoId: null,
 };
 
 // What the embedded player is showing, as far as we know
@@ -277,6 +279,7 @@ async function allowEmbedPlayback() {
 
 function loadPlayer(videoId, startSeconds, autoplay) {
   clearInterval(player.listenTimer);
+  clearPlayerError();
   const start = Math.max(0, Math.floor(startSeconds) || 0);
   Object.assign(player, { videoId, ready: false, currentTime: start, duration: null });
   const params = new URLSearchParams({
@@ -308,6 +311,35 @@ function startListening() {
   player.listenTimer = setInterval(ping, 250);
 }
 
+function clearPlayerError() {
+  const old = els.player.parentElement.querySelector(".player-error");
+  if (old) old.remove();
+  els.player.hidden = false;
+}
+
+// Embedding disabled / video unavailable (codes 2, 100, 101, 150)
+function showPlayerError() {
+  clearInterval(player.listenTimer);
+  clearPlayerError();
+  els.player.hidden = true;
+  els.player.parentElement.append(
+    el(
+      "div",
+      { className: "player-error", role: "alert" },
+      el("p", {}, "This video can't be played here."),
+      el(
+        "a",
+        {
+          href: `https://www.youtube.com/watch?v=${encodeURIComponent(player.videoId)}`,
+          target: "_blank",
+          rel: "noopener",
+        },
+        "Watch on YouTube"
+      )
+    )
+  );
+}
+
 function handlePlayerMessage(event) {
   if (event.origin !== YT_ORIGIN || event.source !== els.player.contentWindow) return;
   let data = event.data;
@@ -321,6 +353,11 @@ function handlePlayerMessage(event) {
   if (!data || typeof data !== "object") return;
 
   if (data.event === "onReady") player.ready = true;
+  if (data.event === "onError") {
+    const code = Number(data.info);
+    if ([2, 100, 101, 150].includes(code) && player.videoId) showPlayerError();
+    return;
+  }
   if ((data.event === "infoDelivery" || data.event === "initialDelivery") && data.info) {
     player.ready = true;
     const { currentTime, duration } = data.info;
@@ -350,6 +387,7 @@ function syncPlayer() {
   if (!state.videoId) {
     if (player.videoId) {
       clearInterval(player.listenTimer);
+      clearPlayerError();
       els.player.removeAttribute("src");
       Object.assign(player, { videoId: null, ready: false, currentTime: null, duration: null });
     }
@@ -658,6 +696,8 @@ function openEditor() {
   const bookmark = findBookmark(video, state.bookmarkId);
   if (!bookmark) return;
   state.editing = true;
+  state.editingId = bookmark.id;
+  state.editingVideoId = video.videoId;
   els.editStart.value = formatTime(bookmark.startTime);
   els.editEnd.value = hasEnd(bookmark) ? formatTime(bookmark.endTime) : "";
   els.editNotes.value = String(bookmark.notes ?? "");
@@ -690,7 +730,9 @@ async function saveEditor(event) {
   if (endText && end === null) return showFormError("End time should look like 12:34 or 1:02:34, or leave it empty.", els.editEnd);
   if (end !== null && end <= start) return showFormError("End time must be after the start time.", els.editEnd);
 
-  const { videoId, bookmarkId } = state;
+  const videoId = state.editingVideoId;
+  const bookmarkId = state.editingId;
+  if (!videoId || !bookmarkId) return;
   try {
     await updateStoredBookmarks((all) => {
       const list = all[videoId];
@@ -888,6 +930,16 @@ function bindEvents() {
     if (changes.settings) {
       state.settings = { ...DEFAULT_SETTINGS, ...(changes.settings.newValue || {}) };
       applyTheme();
+    }
+    if (changed && state.editing) {
+      const list = state.bookmarks[state.editingVideoId];
+      const exists = Array.isArray(list) && list.some((b) => b.id === state.editingId);
+      if (!exists) {
+        state.editing = false;
+        state.editingId = null;
+        state.editingVideoId = null;
+        showToast("This bookmark was deleted elsewhere.");
+      }
     }
     if (changed) render();
   });

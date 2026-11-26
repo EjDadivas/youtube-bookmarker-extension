@@ -9,6 +9,9 @@
   --yt-bookmarker-btn-bg-hover: #c42221;
   --yt-bookmarker-btn-text: #ffffff;
 
+  /* Danger text/border color (contrast-safe on surface) */
+  --yt-bookmarker-danger: #ff7a79;
+
   /* Marker colors - customizable (default gold) */
   --yt-bookmarker-marker-color: #d3ae60;
   --yt-bookmarker-marker-bg: rgba(211, 174, 96, 0.5);
@@ -33,6 +36,7 @@
   --yt-bookmarker-text-secondary: #3d5a73;
   --yt-bookmarker-border: #c5d4e0;
   --yt-bookmarker-overlay-bg: rgba(249, 249, 249, 0.97);
+  --yt-bookmarker-danger: #c42221;
 }
 
 /* System theme — light overrides when OS is in light mode */
@@ -45,6 +49,7 @@
     --yt-bookmarker-text-secondary: #3d5a73;
     --yt-bookmarker-border: #c5d4e0;
     --yt-bookmarker-overlay-bg: rgba(249, 249, 249, 0.97);
+    --yt-bookmarker-danger: #c42221;
   }
 }
 
@@ -111,7 +116,7 @@
    ======================================== */
 
 .yt-bookmarker-popup {
-  position: absolute !important;
+  position: fixed !important;
   background-color: var(--yt-bookmarker-surface) !important;
   border: 1px solid var(--yt-bookmarker-border) !important;
   border-radius: 8px !important;
@@ -193,14 +198,15 @@ button.yt-bookmarker-btn {
   background: var(--yt-bookmarker-btn-bg) !important;
   color: var(--yt-bookmarker-btn-text) !important;
   border: none !important;
-  border-radius: 3px !important;
-  padding: 6px 10px !important;
+  border-radius: 999px !important;
+  padding: 0 14px !important;
   font-size: 11px !important;
   font-weight: 600 !important;
   font-family: "YouTube Noto", Roboto, Arial, sans-serif !important;
   cursor: pointer !important;
-  margin: 0 6px !important;
-  height: auto !important;
+  margin: 0 8px 0 0 !important;
+  height: 40px !important;
+  align-self: center !important;
   min-width: auto !important;
   line-height: 1.2 !important;
   text-transform: uppercase !important;
@@ -279,11 +285,25 @@ button.yt-bookmarker-btn .yt-bookmarker-btn-text {
 }
 
 /* Fullscreen support */
-:fullscreen .yt-bookmarker-form-overlay,
-:-webkit-full-screen .yt-bookmarker-form-overlay,
-:-moz-full-screen .yt-bookmarker-form-overlay {
+:fullscreen .yt-bookmarker-form-overlay {
   position: fixed !important;
   height: 100vh !important;
+}
+
+:-webkit-full-screen .yt-bookmarker-form-overlay {
+  position: fixed !important;
+  height: 100vh !important;
+}
+
+.yt-bookmarker-form-error {
+  margin: 0 16px 12px !important;
+  padding: 8px 10px !important;
+  border-radius: 6px !important;
+  background: rgba(255, 68, 68, 0.15) !important;
+  border: 1px solid #ff4444 !important;
+  color: var(--yt-bookmarker-text) !important;
+  font-size: 13px !important;
+  line-height: 1.4 !important;
 }
 
 .yt-bookmarker-form-header {
@@ -430,6 +450,7 @@ button.yt-bookmarker-btn .yt-bookmarker-btn-text {
 
 .yt-bookmarker-form-footer {
   display: flex !important;
+  flex-wrap: wrap !important;
   gap: 8px !important;
   padding: 16px !important;
   border-top: 1px solid var(--yt-bookmarker-border) !important;
@@ -458,6 +479,38 @@ button.yt-bookmarker-btn .yt-bookmarker-btn-text {
 .yt-bookmarker-form-btn-cancel:hover {
   background-color: var(--yt-bookmarker-surface-light) !important;
   color: var(--yt-bookmarker-text) !important;
+}
+
+.yt-bookmarker-form-btn-delete {
+  background-color: transparent !important;
+  border: 1px solid var(--yt-bookmarker-danger) !important;
+  color: var(--yt-bookmarker-danger) !important;
+  white-space: nowrap !important;
+  flex: 1 0 100% !important;
+  order: 2 !important;
+  padding-left: 8px !important;
+  padding-right: 8px !important;
+  min-width: 0 !important;
+}
+
+.yt-bookmarker-form-btn-delete[hidden] {
+  display: none !important;
+}
+
+.yt-bookmarker-form-btn-delete:hover {
+  background-color: rgba(221, 39, 38, 0.12) !important;
+}
+
+.yt-bookmarker-form-btn-delete.confirming {
+  background-color: var(--yt-bookmarker-btn-bg) !important;
+  border-color: var(--yt-bookmarker-btn-bg) !important;
+  color: var(--yt-bookmarker-btn-text) !important;
+  font-size: 11px !important;
+  letter-spacing: 0 !important;
+}
+
+.yt-bookmarker-form-btn-delete.confirming:hover {
+  background-color: var(--yt-bookmarker-btn-bg-hover) !important;
 }
 
 .yt-bookmarker-form-btn-save {

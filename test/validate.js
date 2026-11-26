@@ -18,8 +18,6 @@ const REQUIRED_FILES = [
     'library/library.js',
     'content/content-script.js',
     'content/content-script.css',
-    'background/background.js',
-    'utils/storage.js',
     'icons/icon.svg'
 ];
 
@@ -51,7 +49,6 @@ function validateManifest() {
             'description',
             'permissions',
             'action',
-            'background',
             'content_scripts'
         ];
 
@@ -69,7 +66,7 @@ function validateManifest() {
         }
 
         // Check permissions
-        const requiredPermissions = ['storage', 'activeTab', 'scripting'];
+        const requiredPermissions = ['storage', 'scripting'];
         for (const perm of requiredPermissions) {
             if (!manifest.permissions.includes(perm)) {
                 console.error(`❌ Missing required permission: ${perm}`);
@@ -89,9 +86,7 @@ function validateJavaScriptFiles() {
     const jsFiles = [
         'popup/popup.js',
         'library/library.js',
-        'content/content-script.js',
-        'background/background.js',
-        'utils/storage.js'
+        'content/content-script.js'
     ];
 
     let allValid = true;

@@ -4,7 +4,25 @@
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
-    return div.innerHTML;
+    return div.innerHTML.replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// False once the extension was updated/reloaded and this script is orphaned
+function isContextValid() {
+    try {
+        return !!(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id);
+    } catch (e) {
+        return false;
+    }
+}
+
+function isContextInvalidatedError(error) {
+    return !isContextValid() || !!(error && /Extension context invalidated/i.test(error.message || ''));
+}
+
+// Remove UI left behind by a previous, orphaned instance of this script
+function removeStaleUi() {
+    document.querySelectorAll('.yt-bookmarker-btn, [class*="yt-bookmarker-"]').forEach(el => el.remove());
 }
 
 // Color definitions (must match settings.js)
@@ -30,27 +48,13 @@ const COLOR_MAP = {
         bgHover: 'rgba(34, 197, 94, 0.7)',
         textOnColor: '#000000'
     },
-    purple: {
-        primary: '#a855f7',
-        hover: '#9333ea',
-        bg: 'rgba(168, 85, 247, 0.5)',
-        bgHover: 'rgba(168, 85, 247, 0.7)',
-        textOnColor: '#ffffff'
+    white: {
+        primary: '#ffffff',
+        hover: '#e5e5e5',
+        bg: 'rgba(255, 255, 255, 0.5)',
+        bgHover: 'rgba(255, 255, 255, 0.7)',
+        textOnColor: '#1c3447'
     },
-    pink: {
-        primary: '#ec4899',
-        hover: '#db2777',
-        bg: 'rgba(236, 72, 153, 0.5)',
-        bgHover: 'rgba(236, 72, 153, 0.7)',
-        textOnColor: '#ffffff'
-    },
-    orange: {
-        primary: '#f97316',
-        hover: '#ea580c',
-        bg: 'rgba(249, 115, 22, 0.5)',
-        bgHover: 'rgba(249, 115, 22, 0.7)',
-        textOnColor: '#000000'
-    }
 };
 
 const DEFAULT_SETTINGS = {
@@ -260,10 +264,14 @@ class YouTubeContentScript {
     }
 
     reset() {
+        // Invalidate any pending player poll / in-flight init from the previous page
+        this.navGeneration = (this.navGeneration || 0) + 1;
+        this.videoId = null;
         this.player = null;
         this.bookmarks = [];
         this.bookmarkIndicators = [];
         this.isInitialized = false;
+        if (this.videoTitle) this.lastVideoTitle = this.videoTitle;
         this.videoTitle = '';
 
         // Remove any existing bookmark indicators and segments
@@ -308,17 +316,24 @@ class YouTubeContentScript {
         console.log('YouTube Bookmarker: Waiting for player...');
 
         // YouTube loads content dynamically, so we need to wait for the player
-        const maxAttempts = 50; // ~25 seconds
+        const maxAttempts = 50; // ~25 seconds of player polling
+        const maxAdAttempts = 600; // ~5 minutes of waiting out ads
         let attempts = 0;
+        let adAttempts = 0;
+        const generation = this.navGeneration = (this.navGeneration || 0) + 1;
 
         const checkForPlayer = () => {
-            attempts++;
+            // Page changed since this poll started; a newer poll (if any) owns init
+            if (generation !== this.navGeneration) return;
 
-            // Don't initialize against an ad video; keep waiting (bounded)
-            if (this.isAdShowing() && attempts < 600) {
+            // Don't initialize against an ad video; keep waiting (bounded, separate budget)
+            if (this.isAdShowing() && adAttempts < maxAdAttempts) {
+                adAttempts++;
+                attempts = 0; // player-poll budget restarts once the ad finishes
                 setTimeout(checkForPlayer, 500);
                 return;
             }
+            attempts++;
 
             // Try multiple ways to find the video player
             const possiblePlayers = [
@@ -364,13 +379,15 @@ class YouTubeContentScript {
 
     async onPlayerReady() {
         if (this.isInitialized) return;
+        const generation = this.navGeneration;
 
         try {
             // Get video title
-            this.videoTitle = this.getVideoTitle();
+            this.videoTitle = this.getVideoTitle() || '';
 
             // Load existing bookmarks
             await this.loadBookmarks();
+            if (generation !== this.navGeneration) return; // navigated away during load
 
             // Apply color variables
             this.applyColorVariables();
@@ -463,28 +480,56 @@ class YouTubeContentScript {
     }
 
     getVideoTitle() {
-        // Try multiple selectors for video title
-        const titleSelectors = [
-            'h1.ytd-video-primary-info-renderer',
-            '.ytd-video-primary-info-renderer h1',
-            'h1.title',
-            '.title h1',
-            '#title h1'
-        ];
+        // Only return a title verified to belong to the current videoId; else null (never stale)
+        if (!this.videoId) return null;
 
-        for (const selector of titleSelectors) {
-            const element = document.querySelector(selector);
-            if (element && element.textContent.trim()) {
-                return element.textContent.trim();
+        // Source 1: player title link (href carries the video id)
+        const link = document.querySelector('#movie_player .ytp-title-link, .ytp-title-link');
+        if (link) {
+            try {
+                const href = link.getAttribute('href') || '';
+                const m = href.match(/[?&]v=([\w-]{11})/);
+                const text = link.textContent.trim();
+                if (m && m[1] === this.videoId && text) return text;
+            } catch (e) { /* ignore */ }
+        }
+
+        // Source 2: watch metadata, trusted only when ytd-watch-flexy's video-id matches
+        const flexy = document.querySelector('ytd-watch-flexy');
+        if (flexy && flexy.getAttribute('video-id') === this.videoId) {
+            const selectors = [
+                'ytd-watch-metadata h1 yt-formatted-string',
+                'h1.ytd-watch-metadata yt-formatted-string',
+                'ytd-watch-metadata h1',
+                'h1.ytd-video-primary-info-renderer'
+            ];
+            for (const selector of selectors) {
+                const el = document.querySelector(selector);
+                if (el && el.textContent.trim()) return el.textContent.trim();
             }
         }
 
-        // Fallback to document title
-        const docTitle = document.title;
-        if (docTitle.includes(' - YouTube')) {
-            return docTitle.replace(' - YouTube', '').trim();
-        }
+        return null;
+    }
 
+    // Title to store: verified DOM title, else existing bookmark's title, else non-stale document.title
+    async resolveVideoTitle() {
+        const live = this.getVideoTitle();
+        if (live) {
+            this.videoTitle = live;
+            return live;
+        }
+        try {
+            const result = await chrome.storage.local.get(['bookmarks']);
+            const list = (result.bookmarks || {})[this.videoId] || [];
+            const existing = list.find(b => b.videoTitle && b.videoTitle !== 'Unknown Video');
+            if (existing) return existing.videoTitle;
+        } catch (e) { /* ignore */ }
+
+        const docTitle = document.title.replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '').trim();
+        if (docTitle && document.title.includes(' - YouTube') && docTitle !== this.lastVideoTitle) {
+            return docTitle;
+        }
         return 'Unknown Video';
     }
 
@@ -532,15 +577,18 @@ class YouTubeContentScript {
 
         // Get video duration
         const duration = this.getVideoDuration();
-        if (!duration) return;
+        // Live streams report Infinity; no meaningful positions
+        if (!duration || !Number.isFinite(duration) || duration <= 0) return;
+
+        const clamp = (n) => Math.min(100, Math.max(0, n));
 
         this.bookmarks.forEach(bookmark => {
-            const startPercent = (bookmark.startTime / duration) * 100;
+            const startPercent = clamp((bookmark.startTime / duration) * 100);
 
             // Check if bookmark has an endTime
             if (bookmark.endTime && bookmark.endTime > bookmark.startTime) {
                 // Create segment marker
-                const endPercent = (bookmark.endTime / duration) * 100;
+                const endPercent = clamp((bookmark.endTime / duration) * 100);
                 const segment = document.createElement('div');
                 segment.className = 'yt-bookmarker-segment';
                 segment.style.left = `${startPercent}%`;
@@ -732,6 +780,12 @@ class YouTubeContentScript {
     showHoverPopup(bookmark, position) {
         if (!this.hoverPopup) return;
 
+        // Ensure visibility in fullscreen (only the fullscreen element's subtree renders)
+        const popupHost = document.fullscreenElement || document.body;
+        if (this.hoverPopup.parentElement !== popupHost) {
+            popupHost.appendChild(this.hoverPopup);
+        }
+
         // Cancel any pending hide
         this.cancelHidePopup();
 
@@ -823,7 +877,8 @@ class YouTubeContentScript {
         }
 
         // Check if button already exists
-        if (rightControls.querySelector('.yt-bookmarker-btn')) {
+        const controlsParent = rightControls.parentElement;
+        if (controlsParent.querySelector(':scope > .yt-bookmarker-btn')) {
             return;
         }
 
@@ -846,31 +901,36 @@ class YouTubeContentScript {
             this.showInPageForm();
         });
 
-        // Insert at the beginning of right controls
-        rightControls.insertBefore(this.bookmarkButton, rightControls.firstChild);
+        // Insert as its own pill, immediately left of YouTube's right controls pill
+        controlsParent.insertBefore(this.bookmarkButton, rightControls);
 
         // Set up MutationObserver to re-inject if YouTube re-renders controls
-        this.setupControlsObserver(rightControls);
+        this.setupControlsObserver(controlsParent);
 
         console.log('YouTube Bookmarker: Bookmark button injected');
     }
 
-    setupControlsObserver(rightControls) {
+    setupControlsObserver(controlsParent) {
         if (this.controlsObserver) {
             this.controlsObserver.disconnect();
         }
 
         this.controlsObserver = new MutationObserver((mutations) => {
+            // Orphaned instance (extension updated/reloaded): stop, don't fight the new one
+            if (!isContextValid()) {
+                this.controlsObserver.disconnect();
+                this.controlsObserver = null;
+                return;
+            }
             // Check if our button was removed
-            if (!rightControls.querySelector('.yt-bookmarker-btn')) {
+            if (!controlsParent.querySelector(':scope > .yt-bookmarker-btn')) {
                 console.log('YouTube Bookmarker: Button was removed, re-injecting...');
                 this.injectBookmarkButton();
             }
         });
 
-        this.controlsObserver.observe(rightControls, {
-            childList: true,
-            subtree: true
+        this.controlsObserver.observe(controlsParent, {
+            childList: true
         });
     }
 
@@ -928,12 +988,15 @@ class YouTubeContentScript {
                 </div>
             </div>
             <div class="yt-bookmarker-form-footer">
+                <button class="yt-bookmarker-form-btn yt-bookmarker-form-btn-delete" type="button" hidden>Delete</button>
                 <button class="yt-bookmarker-form-btn yt-bookmarker-form-btn-cancel" type="button">Cancel</button>
                 <button class="yt-bookmarker-form-btn yt-bookmarker-form-btn-save" type="button">Save</button>
             </div>
         `;
 
         // Add event listeners
+        const deleteBtn = this.formPanel.querySelector('.yt-bookmarker-form-btn-delete');
+        deleteBtn.addEventListener('click', () => this.handleDeleteClick());
         const closeBtn = this.formPanel.querySelector('.yt-bookmarker-form-close');
         const cancelBtn = this.formPanel.querySelector('.yt-bookmarker-form-btn-cancel');
         const saveBtn = this.formPanel.querySelector('.yt-bookmarker-form-btn-save');
@@ -968,6 +1031,9 @@ class YouTubeContentScript {
 
         // Prevent keyboard events from propagating to YouTube (e.g., space to pause)
         const stopKeyboardPropagation = (e) => {
+            if (e.type === 'keydown' && e.key === 'Escape') {
+                this.hideInPageForm();
+            }
             e.stopPropagation();
         };
         this.formPanel.addEventListener('keydown', stopKeyboardPropagation);
@@ -998,6 +1064,7 @@ class YouTubeContentScript {
 
         // Reset editing state
         this.editingBookmarkId = null;
+        this.setDeleteButtonVisible(false);
 
         // Reset form title
         const titleEl = this.formPanel.querySelector('.yt-bookmarker-form-title');
@@ -1033,8 +1100,100 @@ class YouTubeContentScript {
     }
 
     hideInPageForm() {
+        this.resetDeleteConfirm();
         if (this.formPanel) {
             this.formPanel.classList.remove('visible');
+        }
+    }
+
+    // Show/hide the Delete button (edit mode only) and revert its confirm state
+    setDeleteButtonVisible(visible) {
+        this.resetDeleteConfirm();
+        const btn = this.formPanel && this.formPanel.querySelector('.yt-bookmarker-form-btn-delete');
+        if (btn) btn.hidden = !visible;
+    }
+
+    resetDeleteConfirm() {
+        if (this.deleteConfirmTimer) {
+            clearTimeout(this.deleteConfirmTimer);
+            this.deleteConfirmTimer = null;
+        }
+        const btn = this.formPanel && this.formPanel.querySelector('.yt-bookmarker-form-btn-delete');
+        if (btn) {
+            btn.classList.remove('confirming');
+            btn.textContent = 'Delete';
+        }
+    }
+
+    handleDeleteClick() {
+        const btn = this.formPanel.querySelector('.yt-bookmarker-form-btn-delete');
+        if (!btn.classList.contains('confirming')) {
+            btn.classList.add('confirming');
+            btn.textContent = 'Confirm delete?';
+            this.deleteConfirmTimer = setTimeout(() => this.resetDeleteConfirm(), 4000);
+            return;
+        }
+        this.resetDeleteConfirm();
+        this.deleteBookmarkFromPage();
+    }
+
+    resetFormToCreateState() {
+        this.editingBookmarkId = null;
+        this.setDeleteButtonVisible(false);
+        const titleEl = this.formPanel.querySelector('.yt-bookmarker-form-title');
+        if (titleEl) {
+            titleEl.textContent = 'New Bookmark';
+        }
+        const saveBtn = this.formPanel.querySelector('.yt-bookmarker-form-btn-save');
+        saveBtn.textContent = 'Save';
+        const newSaveBtn = saveBtn.cloneNode(true);
+        saveBtn.parentNode.replaceChild(newSaveBtn, saveBtn);
+        newSaveBtn.addEventListener('click', () => this.saveBookmarkFromPage());
+    }
+
+    async deleteBookmarkFromPage() {
+        if (!isContextValid()) {
+            this.showContextInvalidMessage();
+            return;
+        }
+
+        try {
+            const targetId = String(this.editingBookmarkId);
+            const result = await chrome.storage.local.get(['bookmarks']);
+            const allBookmarks = result.bookmarks || {};
+            const list = allBookmarks[this.videoId] || [];
+            const remaining = list.filter(b => String(b.id) !== targetId);
+
+            if (remaining.length !== list.length) {
+                if (remaining.length === 0) {
+                    delete allBookmarks[this.videoId];
+                    const tagResult = await chrome.storage.local.get(['videoTags']);
+                    const videoTags = tagResult.videoTags || {};
+                    if (this.videoId in videoTags) {
+                        delete videoTags[this.videoId];
+                        await chrome.storage.local.set({ bookmarks: allBookmarks, videoTags });
+                    } else {
+                        await chrome.storage.local.set({ bookmarks: allBookmarks });
+                    }
+                } else {
+                    allBookmarks[this.videoId] = remaining;
+                    await chrome.storage.local.set({ bookmarks: allBookmarks });
+                }
+
+                this.bookmarks = remaining;
+                this.injectBookmarkIndicators();
+
+                if (this.currentViewingBookmark && String(this.currentViewingBookmark.id) === targetId) {
+                    this.hideBookmarkView();
+                }
+                console.log('YouTube Bookmarker: Bookmark deleted', targetId);
+            }
+
+            this.hideInPageForm();
+            this.resetFormToCreateState();
+        } catch (error) {
+            console.error('YouTube Bookmarker: Error deleting bookmark:', error);
+            if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
     }
 
@@ -1119,6 +1278,9 @@ class YouTubeContentScript {
 
         // Prevent keyboard events from propagating to YouTube
         const stopKeyboardPropagation = (e) => {
+            if (e.type === 'keydown' && e.key === 'Escape') {
+                this.hideBookmarkView();
+            }
             e.stopPropagation();
         };
         this.viewPanel.addEventListener('keydown', stopKeyboardPropagation);
@@ -1180,6 +1342,7 @@ class YouTubeContentScript {
 
         // Store the bookmark being edited
         this.editingBookmarkId = bookmark.id;
+        this.setDeleteButtonVisible(true);
 
         // Update the form title
         const titleEl = this.formPanel.querySelector('.yt-bookmarker-form-title');
@@ -1231,6 +1394,11 @@ class YouTubeContentScript {
             return;
         }
 
+        if (!isContextValid()) {
+            this.showContextInvalidMessage();
+            return;
+        }
+
         try {
             // Load current bookmarks from storage
             const result = await chrome.storage.local.get(['bookmarks']);
@@ -1263,6 +1431,7 @@ class YouTubeContentScript {
 
             // Reset form state and close
             this.editingBookmarkId = null;
+            this.setDeleteButtonVisible(false);
             this.hideInPageForm();
 
             // Reset form title for next use
@@ -1280,7 +1449,23 @@ class YouTubeContentScript {
 
         } catch (error) {
             console.error('YouTube Bookmarker: Error updating bookmark:', error);
+            if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
+    }
+
+    showContextInvalidMessage() {
+        if (!this.formPanel) return;
+        // Make sure the form (with the user's text) is visible
+        this.formPanel.classList.add('visible');
+        let msg = this.formPanel.querySelector('.yt-bookmarker-form-error');
+        if (!msg) {
+            msg = document.createElement('div');
+            msg.className = 'yt-bookmarker-form-error';
+            msg.setAttribute('role', 'alert');
+            const footer = this.formPanel.querySelector('.yt-bookmarker-form-footer');
+            this.formPanel.insertBefore(msg, footer);
+        }
+        msg.textContent = 'The extension was updated. Copy your note, then reload this page to keep saving.';
     }
 
     async saveBookmarkFromPage() {
@@ -1307,11 +1492,16 @@ class YouTubeContentScript {
             return;
         }
 
+        if (!isContextValid()) {
+            this.showContextInvalidMessage();
+            return;
+        }
+
         // Create bookmark object
         const bookmark = {
             id: `bookmark_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
             videoId: this.videoId,
-            videoTitle: this.videoTitle,
+            videoTitle: await this.resolveVideoTitle(),
             startTime: startTime,
             notes: notes,
             createdAt: new Date().toISOString()
@@ -1346,6 +1536,7 @@ class YouTubeContentScript {
             console.log('YouTube Bookmarker: Bookmark saved from in-page form', bookmark);
         } catch (error) {
             console.error('YouTube Bookmarker: Error saving bookmark:', error);
+            if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
     }
 
@@ -1355,16 +1546,18 @@ class YouTubeContentScript {
                 case 'getVideoInfo':
                     if (this.isAdShowing()) {
                         sendResponse({ error: 'Wait for the ad to finish', adShowing: true, videoId: this.videoId });
-                    } else if (!this.isInitialized || !this.videoTitle) {
+                    } else if (!this.isInitialized) {
                         sendResponse({
                             error: 'Content script not ready',
                             ready: false,
                             videoId: this.videoId
                         });
                     } else {
+                        const verifiedTitle = this.getVideoTitle();
+                        if (verifiedTitle) this.videoTitle = verifiedTitle;
                         sendResponse({
                             videoId: this.videoId,
-                            title: this.videoTitle,
+                            title: verifiedTitle || this.videoTitle || '',
                             currentTime: this.getCurrentTime(),
                             duration: this.getVideoDuration(),
                             ready: true
@@ -1427,4 +1620,5 @@ class YouTubeContentScript {
 }
 
 // Initialize content script
+removeStaleUi();
 new YouTubeContentScript();

@@ -1,13 +1,11 @@
 {
   "manifest_version": 3,
   "name": "YouTube Video Bookmarker",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Bookmark specific timestamps in YouTube videos with notes and easy navigation",
   "permissions": [
     "storage",
-    "activeTab",
     "scripting",
-    "tabs",
     "declarativeNetRequestWithHostAccess"
   ],
   "host_permissions": [
@@ -24,15 +22,12 @@
   },
   "content_scripts": [
     {
-      "matches": ["*://*.youtube.com/watch*"],
+      "matches": ["*://www.youtube.com/*"],
       "js": ["content/content-script.js"],
       "css": ["content/content-script.css"],
       "run_at": "document_end"
     }
   ],
-  "background": {
-    "service_worker": "background/background.js"
-  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
