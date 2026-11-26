@@ -1504,7 +1504,30 @@ class YouTubeBookmarkerPopup {
     this.searchBtn.setAttribute("aria-expanded", "false");
     this.searchBtn.setAttribute("aria-label", "Search");
     this.searchBtn.title = "Search";
-    if (hadQuery) this.applySearch();
+    if (hadQuery) {
+      this.applySearch();
+      // Defensive: clear any stale filter on both lists, visible or not
+      const lists = [
+        [
+          document.querySelectorAll("#history-list .video-history-item"),
+          document.getElementById("no-history"),
+        ],
+        [
+          this.bookmarksList.querySelectorAll(".bookmark-item"),
+          this.noBookmarksEl,
+        ],
+      ];
+      lists.forEach(([items, emptyEl]) => {
+        items.forEach((item) => {
+          item.hidden = false;
+        });
+        if (emptyEl && emptyEl.dataset.searchMsg === "1") {
+          delete emptyEl.dataset.searchMsg;
+          emptyEl.textContent = emptyEl.dataset.origText || "";
+          if (items.length > 0) emptyEl.style.display = "none";
+        }
+      });
+    }
   }
 
   // Search only makes sense on the library and video views.
@@ -1526,6 +1549,10 @@ class YouTubeBookmarkerPopup {
     });
 
     if (visibleCount === 0) {
+      if (target.emptyEl.dataset.searchMsg !== "1") {
+        target.emptyEl.dataset.origText = target.emptyEl.textContent;
+        target.emptyEl.dataset.searchMsg = "1";
+      }
       target.emptyEl.textContent = `No ${target.noun} match "${this.searchInput.value.trim()}"`;
       target.emptyEl.style.display = "block";
     } else {
@@ -1558,6 +1585,8 @@ class YouTubeBookmarkerPopup {
 
   showBookmarkForm() {
     this.editingBookmarkId = null;
+    // Clear search while the video view is still visible
+    this.setSearchAvailable(false);
     // Hide video player view
     if (this.videoPlayerView) {
       this.videoPlayerView.style.display = "none";
@@ -1567,7 +1596,6 @@ class YouTubeBookmarkerPopup {
     if (this.bookmarkFormSection) {
       this.bookmarkFormSection.style.display = "flex";
     }
-    this.setSearchAvailable(false);
 
     // Update current time in form
     if (this.startTimeInput && this.currentTime !== undefined) {
@@ -2841,6 +2869,9 @@ class YouTubeBookmarkerPopup {
       this.previousView = "history";
     }
 
+    // Clear search while the current list is still visible
+    this.setSearchAvailable(false);
+
     // Hide all other views
     if (this.videoPlayerView) {
       this.videoPlayerView.style.display = "none";
@@ -2857,7 +2888,6 @@ class YouTubeBookmarkerPopup {
     if (this.settingsView) {
       this.settingsView.style.display = "flex";
     }
-    this.setSearchAvailable(false);
   }
 
   hideSettingsView() {
