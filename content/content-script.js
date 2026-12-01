@@ -1,4 +1,4 @@
-// YouTube Bookmarker Content Script
+// Excerpt Content Script
 
 // HTML escape helper to prevent XSS
 function escapeHtml(text) {
@@ -144,7 +144,7 @@ class YouTubeContentScript {
             }
             this.applyColorVariables();
         } catch (error) {
-            console.error('YouTube Bookmarker: Error loading settings:', error);
+            console.error('Excerpt: Error loading settings:', error);
         }
     }
 
@@ -313,7 +313,7 @@ class YouTubeContentScript {
     }
 
     async waitForPlayerAndInitialize() {
-        console.log('YouTube Bookmarker: Waiting for player...');
+        console.log('Excerpt: Waiting for player...');
 
         // YouTube loads content dynamically, so we need to wait for the player
         const maxAttempts = 50; // ~25 seconds of player polling
@@ -345,7 +345,7 @@ class YouTubeContentScript {
 
             if (possiblePlayers.length > 0) {
                 this.player = possiblePlayers[0];
-                console.log('YouTube Bookmarker: Player found!');
+                console.log('Excerpt: Player found!');
                 this.onPlayerReady();
                 return;
             }
@@ -357,7 +357,7 @@ class YouTubeContentScript {
                     if (playerElement) {
                         this.player = window.yt.player.getPlayerByElement(playerElement);
                         if (this.player && this.player.getCurrentTime) {
-                            console.log('YouTube Bookmarker: YouTube API player found!');
+                            console.log('Excerpt: YouTube API player found!');
                             this.onPlayerReady();
                             return;
                         }
@@ -370,7 +370,7 @@ class YouTubeContentScript {
             if (attempts < maxAttempts) {
                 setTimeout(checkForPlayer, 500);
             } else {
-                console.warn('YouTube Bookmarker: Could not find video player after maximum attempts');
+                console.warn('Excerpt: Could not find video player after maximum attempts');
             }
         };
 
@@ -411,10 +411,10 @@ class YouTubeContentScript {
             this.setupAdAndDurationListeners();
 
             this.isInitialized = true;
-            console.log('YouTube Bookmarker: Initialized for video', this.videoId);
+            console.log('Excerpt: Initialized for video', this.videoId);
 
         } catch (error) {
-            console.error('YouTube Bookmarker: Error during initialization:', error);
+            console.error('Excerpt: Error during initialization:', error);
         }
     }
 
@@ -539,9 +539,9 @@ class YouTubeContentScript {
             const allBookmarks = result.bookmarks || {};
             this.bookmarks = allBookmarks[this.videoId] || [];
 
-            console.log(`YouTube Bookmarker: Loaded ${this.bookmarks.length} bookmarks for video ${this.videoId}`);
+            console.log(`Excerpt: Loaded ${this.bookmarks.length} bookmarks for video ${this.videoId}`);
         } catch (error) {
-            console.error('YouTube Bookmarker: Error loading bookmarks:', error);
+            console.error('Excerpt: Error loading bookmarks:', error);
             this.bookmarks = [];
         }
     }
@@ -564,7 +564,7 @@ class YouTubeContentScript {
                                    document.querySelector('.ytp-progress-bar');
 
         if (!progressBarContainer) {
-            console.log('YouTube Bookmarker: Progress bar not found, skipping indicators');
+            console.log('Excerpt: Progress bar not found, skipping indicators');
             return;
         }
 
@@ -613,7 +613,7 @@ class YouTubeContentScript {
             }
         });
 
-        console.log(`YouTube Bookmarker: Injected ${this.bookmarks.length} bookmark markers`);
+        console.log(`Excerpt: Injected ${this.bookmarks.length} bookmark markers`);
     }
 
     attachSegmentListeners(element, bookmark) {
@@ -654,7 +654,7 @@ class YouTubeContentScript {
                 return window.yt.player.getDuration();
             }
         } catch (error) {
-            console.error('YouTube Bookmarker: Error getting video duration:', error);
+            console.error('Excerpt: Error getting video duration:', error);
         }
 
         return null;
@@ -673,7 +673,7 @@ class YouTubeContentScript {
                 return window.yt.player.getCurrentTime();
             }
         } catch (error) {
-            console.error('YouTube Bookmarker: Error getting current time:', error);
+            console.error('Excerpt: Error getting current time:', error);
         }
 
         return 0;
@@ -699,9 +699,9 @@ class YouTubeContentScript {
                 return;
             }
 
-            console.warn('YouTube Bookmarker: Could not find method to seek to time');
+            console.warn('Excerpt: Could not find method to seek to time');
         } catch (error) {
-            console.error('YouTube Bookmarker: Error jumping to time:', error);
+            console.error('Excerpt: Error jumping to time:', error);
         }
     }
 
@@ -872,7 +872,7 @@ class YouTubeContentScript {
         // Find the right controls container
         const rightControls = document.querySelector('.ytp-right-controls');
         if (!rightControls) {
-            console.log('YouTube Bookmarker: Right controls not found, skipping button injection');
+            console.log('Excerpt: Right controls not found, skipping button injection');
             return;
         }
 
@@ -907,7 +907,7 @@ class YouTubeContentScript {
         // Set up MutationObserver to re-inject if YouTube re-renders controls
         this.setupControlsObserver(controlsParent);
 
-        console.log('YouTube Bookmarker: Bookmark button injected');
+        console.log('Excerpt: Bookmark button injected');
     }
 
     setupControlsObserver(controlsParent) {
@@ -924,7 +924,7 @@ class YouTubeContentScript {
             }
             // Check if our button was removed
             if (!controlsParent.querySelector(':scope > .yt-bookmarker-btn')) {
-                console.log('YouTube Bookmarker: Button was removed, re-injecting...');
+                console.log('Excerpt: Button was removed, re-injecting...');
                 this.injectBookmarkButton();
             }
         });
@@ -1186,13 +1186,13 @@ class YouTubeContentScript {
                 if (this.currentViewingBookmark && String(this.currentViewingBookmark.id) === targetId) {
                     this.hideBookmarkView();
                 }
-                console.log('YouTube Bookmarker: Bookmark deleted', targetId);
+                console.log('Excerpt: Bookmark deleted', targetId);
             }
 
             this.hideInPageForm();
             this.resetFormToCreateState();
         } catch (error) {
-            console.error('YouTube Bookmarker: Error deleting bookmark:', error);
+            console.error('Excerpt: Error deleting bookmark:', error);
             if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
     }
@@ -1425,7 +1425,7 @@ class YouTubeContentScript {
                     this.bookmarks = allBookmarks[this.videoId];
                     this.injectBookmarkIndicators();
 
-                    console.log('YouTube Bookmarker: Bookmark updated', allBookmarks[this.videoId][index]);
+                    console.log('Excerpt: Bookmark updated', allBookmarks[this.videoId][index]);
                 }
             }
 
@@ -1448,7 +1448,7 @@ class YouTubeContentScript {
             newSaveBtn.addEventListener('click', () => this.saveBookmarkFromPage());
 
         } catch (error) {
-            console.error('YouTube Bookmarker: Error updating bookmark:', error);
+            console.error('Excerpt: Error updating bookmark:', error);
             if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
     }
@@ -1533,9 +1533,9 @@ class YouTubeContentScript {
             // Close the form
             this.hideInPageForm();
 
-            console.log('YouTube Bookmarker: Bookmark saved from in-page form', bookmark);
+            console.log('Excerpt: Bookmark saved from in-page form', bookmark);
         } catch (error) {
-            console.error('YouTube Bookmarker: Error saving bookmark:', error);
+            console.error('Excerpt: Error saving bookmark:', error);
             if (isContextInvalidatedError(error)) this.showContextInvalidMessage();
         }
     }
@@ -1613,7 +1613,7 @@ class YouTubeContentScript {
                     sendResponse({ error: 'Unknown action' });
             }
         } catch (error) {
-            console.error('YouTube Bookmarker: Error handling message:', error);
+            console.error('Excerpt: Error handling message:', error);
             sendResponse({ error: error.message });
         }
     }

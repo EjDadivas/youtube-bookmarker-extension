@@ -1,4 +1,4 @@
-/* YouTube Bookmarker — full-page library
+/* Excerpt — full-page library
    Colors follow the popup: navy #1c3447, gold #d3ae60, red #dd2726.
    Theme comes from the same "settings.theme" value as the popup
    (system | light | dark), applied as data-theme on <html>. */
@@ -169,7 +169,8 @@ p {
 
 .search {
   position: relative;
-  flex: 1 1 280px;
+  flex: 1 1 0;
+  min-width: 0;
   max-width: 520px;
 }
 
@@ -965,6 +966,24 @@ p {
   }
 
   .content {
+    max-width: none;
+  }
+
+  /* Tighter top bar so the search placeholder fits on one row */
+  .topbar {
+    column-gap: 12px;
+  }
+
+  .brand {
+    margin-right: 0;
+  }
+}
+
+/* Phone widths: search gets its own row, theme button stays beside the brand */
+@media (max-width: 540px) {
+  .search {
+    order: 1;
+    flex-basis: 100%;
     max-width: none;
   }
 }

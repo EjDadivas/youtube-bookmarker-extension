@@ -9,7 +9,7 @@
    ```bash
    npm run package
    ```
-   This creates `youtube-bookmarker.zip` ready for upload.
+   This creates `releases/excerpt-chrome-<version>.zip` ready for upload (plus Edge and Firefox zips in `releases/`).
 
 ## Step-by-Step Publishing
 
@@ -20,17 +20,17 @@ Go to: https://chrome.google.com/webstore/devconsole
 ### 2. Create a New Item
 
 1. Click **"New Item"** button
-2. Upload `youtube-bookmarker.zip`
+2. Upload `releases/excerpt-chrome-<version>.zip`
 3. Click **"Upload"**
 
 ### 3. Fill in Store Listing
 
 #### Product Details
-- **Name**: YouTube Bookmarker
+- **Name**: Excerpt – Clips & Notes for YouTube
 - **Summary** (132 chars max): Save timestamps on YouTube videos with notes. Organize bookmarks by category and jump to any moment instantly.
 - **Description**:
   ```
-  YouTube Bookmarker lets you save timestamps while watching YouTube videos.
+  Excerpt lets you save timestamps while watching YouTube videos.
 
   Features:
   • Save bookmarks at any timestamp with custom notes
@@ -142,7 +142,7 @@ This extension does not use any remote code. All JavaScript is bundled within th
 
 Always test the production build locally first:
 
-1. Run `npm run build`
+1. Run `npm run build:chrome`
 2. Go to `chrome://extensions/`
 3. Enable **Developer mode**
 4. Click **"Load unpacked"**

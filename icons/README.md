@@ -1,6 +1,6 @@
 # Extension Icons
 
-This directory contains the icons for the YouTube Bookmarker Chrome extension.
+This directory contains the icons for the Excerpt Chrome extension.
 
 ## Required Icon Sizes
 

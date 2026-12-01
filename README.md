@@ -1,4 +1,4 @@
-# YouTube Video Bookmarker Chrome Extension
+# Excerpt – Clips & Notes for YouTube
 
 A comprehensive Chrome extension that allows users to bookmark specific timestamps in YouTube videos with notes and easy navigation.
 
@@ -56,7 +56,7 @@ A comprehensive Chrome extension that allows users to bookmark specific timestam
    - The extension should now appear in your extensions list
 
 4. **Verify Installation**
-   - Look for the YouTube Bookmarker icon in your Chrome toolbar
+   - Look for the Excerpt icon in your Chrome toolbar
    - Navigate to any YouTube video page
    - Click the extension icon to open the popup
 
@@ -83,7 +83,7 @@ convert icon.svg -resize 128x128 icon128.png
    - Open any YouTube video in your browser
 
 2. **Open the Extension**
-   - Click the YouTube Bookmarker icon in your Chrome toolbar
+   - Click the Excerpt icon in your Chrome toolbar
    - The popup will automatically detect the current video
 
 3. **Create a Bookmark**
@@ -232,7 +232,7 @@ cd youtube-bookmarker-extension
 6. Submit for review
 
 ### Store Listing Suggestions
-- **Title**: YouTube Video Bookmarker
+- **Title**: Excerpt – Clips & Notes for YouTube
 - **Summary**: Bookmark timestamps in YouTube videos with notes
 - **Description**: Highlight important moments in YouTube videos with timestamp bookmarks and personal notes. Navigate instantly to saved positions.
 

@@ -6,3 +6,6 @@ youtube-bookmarker*.zip
 .claude/settings.local.json
 .playwright-mcp/
 .playwright-cli/
+dist-edge/
+dist-firefox/
+releases/

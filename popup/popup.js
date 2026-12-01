@@ -1,4 +1,4 @@
-// YouTube Bookmarker Popup Script
+// Excerpt Popup Script
 
 // HTML escape helper to prevent XSS
 function escapeHtml(text) {
@@ -366,7 +366,11 @@ class YouTubeBookmarkerPopup {
     this.initializeElements();
     this.setupEventListeners();
     this.loadSettings();
-    this.checkCurrentPageAndLoad();
+    const loaded = this.checkCurrentPageAndLoad();
+    // Opened in a tab for Firefox import: show settings (has the Import button)
+    if (new URLSearchParams(location.search).has("import")) {
+      loaded.then(() => this.showSettingsView());
+    }
   }
 
   initializeElements() {
@@ -586,9 +590,22 @@ class YouTubeBookmarkerPopup {
       );
     }
     if (this.importBookmarksBtn) {
-      this.importBookmarksBtn.addEventListener("click", () =>
-        this.importFileInput.click(),
-      );
+      this.importBookmarksBtn.addEventListener("click", () => {
+        // Firefox closes the toolbar popup when the file picker opens, losing
+        // the chosen file. Reopen the popup page in a tab and import there.
+        const isFirefox =
+          typeof browser !== "undefined" &&
+          typeof browser.runtime?.getBrowserInfo === "function";
+        const inTab = new URLSearchParams(location.search).has("import");
+        if (isFirefox && !inTab) {
+          chrome.tabs.create({
+            url: chrome.runtime.getURL("popup/popup.html?import=1"),
+          });
+          window.close();
+          return;
+        }
+        this.importFileInput.click();
+      });
     }
     if (this.importFileInput) {
       this.importFileInput.addEventListener("change", (e) =>
@@ -2472,10 +2489,12 @@ class YouTubeBookmarkerPopup {
       : baseUrl;
 
     try {
-      // getContexts needs no "tabs" permission (unlike tabs.query + tab.url)
-      const contexts = await chrome.runtime.getContexts({
-        contextTypes: ["TAB"],
-      });
+      // getContexts needs no "tabs" permission (unlike tabs.query + tab.url).
+      // Missing in some browsers (e.g. older Safari): just open a new tab.
+      const contexts =
+        typeof chrome.runtime.getContexts === "function"
+          ? await chrome.runtime.getContexts({ contextTypes: ["TAB"] })
+          : [];
       const existing = contexts.find(
         (c) => c.documentUrl && c.documentUrl.startsWith(baseUrl) && c.tabId >= 0,
       );

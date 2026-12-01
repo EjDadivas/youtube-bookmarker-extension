@@ -1,4 +1,4 @@
-// YouTube Bookmarker — full-page library
+// Excerpt — full-page library
 //
 // Opened from the popup in its own tab (library/library.html). It reads the
 // same chrome.storage.local data as the popup and plays videos in an embedded
@@ -247,6 +247,8 @@ const EMBED_REFERER_RULE_ID = 1001;
 
 async function allowEmbedPlayback() {
   if (!chrome.declarativeNetRequest) return;
+  // Equals chrome.runtime.id in Chrome; in Firefox the page host is a uuid
+  const EXTENSION_HOST = new URL(chrome.runtime.getURL("")).host;
   try {
     await chrome.declarativeNetRequest.updateSessionRules({
       removeRuleIds: [EMBED_REFERER_RULE_ID],
@@ -260,14 +262,14 @@ async function allowEmbedPlayback() {
               {
                 header: "referer",
                 operation: "set",
-                value: `https://${chrome.runtime.id}.chromiumapp.org/`,
+                value: `https://${EXTENSION_HOST}.chromiumapp.org/`,
               },
             ],
           },
           condition: {
             urlFilter: "||youtube.com/embed/",
             resourceTypes: ["sub_frame"],
-            initiatorDomains: [chrome.runtime.id],
+            initiatorDomains: [EXTENSION_HOST],
           },
         },
       ],
@@ -569,7 +571,7 @@ function renderMain(videos) {
   els.emptyState.hidden = Boolean(video);
   els.content.hidden = !video;
   if (!video) {
-    document.title = "Library · YouTube Bookmarker";
+    document.title = "Library · Excerpt";
     return;
   }
 

@@ -1,16 +1,17 @@
 {
   "name": "youtube-bookmarker-extension",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Chrome extension for bookmarking YouTube video timestamps with notes",
   "main": "manifest.json",
   "scripts": {
-    "clean": "rm -rf dist youtube-bookmarker.zip",
-    "prebuild": "mkdir -p dist/popup dist/content dist/library dist/icons",
-    "build:js": "esbuild popup/popup.js --minify --outfile=dist/popup/popup.js && esbuild content/content-script.js --minify --outfile=dist/content/content-script.js && esbuild library/library.js --minify --outfile=dist/library/library.js",
-    "build:css": "esbuild popup/popup.css --minify --outfile=dist/popup/popup.css && esbuild content/content-script.css --minify --outfile=dist/content/content-script.css && esbuild library/library.css --minify --outfile=dist/library/library.css",
-    "build:copy": "cp manifest.json dist/ && cp popup/popup.html dist/popup/ && cp library/library.html dist/library/ && cp icons/icon16.png icons/icon48.png icons/icon128.png dist/icons/",
-    "build": "npm run clean && npm run prebuild && npm run build:js && npm run build:css && npm run build:copy",
-    "package": "npm run build && cd dist && zip -r ../youtube-bookmarker.zip . && echo 'Package created: youtube-bookmarker.zip'",
+    "clean": "rm -rf dist dist-edge dist-firefox releases youtube-bookmarker*.zip",
+    "build": "node scripts/build.mjs all",
+    "build:chrome": "node scripts/build.mjs chrome",
+    "build:edge": "node scripts/build.mjs edge",
+    "build:firefox": "node scripts/build.mjs firefox",
+    "package": "node scripts/build.mjs all --zip",
+    "firefox": "node scripts/build.mjs firefox && web-ext run --source-dir dist-firefox",
+    "lint:firefox": "node scripts/build.mjs firefox && web-ext lint --source-dir dist-firefox",
     "lint": "echo 'Linting not configured'",
     "test": "node test/validate.js"
   },
@@ -28,7 +29,8 @@
     "url": "https://github.com/EjDadivas/youtube-bookmarker-extension.git"
   },
   "devDependencies": {
-    "esbuild": "^0.28.0"
+    "esbuild": "^0.28.0",
+    "web-ext": "^10.8.0"
   },
   "engines": {
     "node": ">=14.0.0"

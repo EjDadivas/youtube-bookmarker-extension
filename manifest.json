@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "YouTube Video Bookmarker",
-  "version": "1.1.0",
-  "description": "Bookmark specific timestamps in YouTube videos with notes and easy navigation",
+  "name": "Excerpt – Clips & Notes for YouTube",
+  "short_name": "Excerpt",
+  "version": "1.1.1",
+  "description": "Save moments and clips from YouTube videos with notes, then review them in a library with a built-in player.",
   "permissions": [
     "storage",
     "scripting",
@@ -13,7 +14,7 @@
   ],
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "YouTube Bookmarker",
+    "default_title": "Excerpt",
     "default_icon": {
       "16": "icons/icon16.png",
       "48": "icons/icon48.png",

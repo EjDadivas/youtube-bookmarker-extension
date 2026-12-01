@@ -1,4 +1,4 @@
-/* YouTube Bookmarker Popup Styles */
+/* Excerpt Popup Styles */
 
 * {
   margin: 0;
@@ -112,6 +112,14 @@ body {
 ::-webkit-scrollbar-thumb {
   background: var(--surface-container-highest);
   border-radius: 10px;
+}
+
+/* Firefox ignores ::-webkit-scrollbar */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--surface-container-highest) transparent;
+  }
 }
 
 /* ========================================

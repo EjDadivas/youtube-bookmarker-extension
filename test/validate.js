@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * YouTube Bookmarker Extension Validation Script
+ * Excerpt Extension Validation Script
  * Checks that all required files are present and valid
  */
 
@@ -74,6 +74,13 @@ function validateManifest() {
             }
         }
 
+        const ff = JSON.parse(fs.readFileSync('manifest.firefox.json', 'utf8'));
+        const gecko = ff.browser_specific_settings && ff.browser_specific_settings.gecko;
+        if (!gecko || !gecko.id || !gecko.strict_min_version) {
+            console.error('❌ manifest.firefox.json needs gecko.id and strict_min_version');
+            return false;
+        }
+
         console.log('✅ Manifest validation passed');
         return true;
     } catch (error) {
@@ -107,7 +114,7 @@ function validateJavaScriptFiles() {
 }
 
 function main() {
-    console.log('🔍 Validating YouTube Bookmarker Extension...\n');
+    console.log('🔍 Validating Excerpt Extension...\n');
 
     let allChecksPass = true;
 
